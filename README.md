@@ -96,4 +96,38 @@ cd android && ./gradlew assembleRelease
 
 ---
 
+## Releasing & Signing
+
+Pushing a version tag (`vX.Y.Z`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which builds and publishes both the Windows NSIS installer (`.exe` + `.sha256`) and the signed Android `arm64` APK (`.apk` + `.sha256`) to GitHub Releases.
+
+### Required GitHub Actions Secrets
+No extra secrets are needed for Windows (`GITHUB_TOKEN` is automatic, and Windows updates are verified via `.sha256` rather than an Authenticode cert). Android release signing requires these 4 repository secrets (**Settings → Secrets and variables → Actions**):
+
+| GitHub Secret | Purpose |
+| :--- | :--- |
+| `ANDROID_KEYSTORE_BASE64` | Base64-encoded `Savewave-release.jks` release keystore |
+| `ANDROID_KEY_ALIAS` | Key alias inside `Savewave-release.jks` |
+| `ANDROID_STORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_PASSWORD` | Key password |
+
+To generate `ANDROID_KEYSTORE_BASE64` from your local `Savewave-release.jks` backup:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("path\to\Savewave-release.jks")) | Set-Clipboard
+```
+
+For **local** signed Android release builds, set `SAVEWAVE_ANDROID_KEYSTORE`, `SAVEWAVE_ANDROID_KEY_ALIAS`, `SAVEWAVE_ANDROID_STORE_PASSWORD`, and `SAVEWAVE_ANDROID_KEY_PASSWORD` in your shell before running `./gradlew assembleRelease` (requires Java 17/21 with Gradle 8.14.3).
+
+### Cutting a New Release (`vX.Y.Z`)
+1. Bump version strings in `package.json`, `Cargo.toml`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `crates/savewave-core/src/lib.rs`, `android/app/build.gradle` (`versionCode` + `versionName`), `android/.../SavewaveApp.kt`, `public/config.js`, and `public/client-version.json`.
+2. (Optional) Update the bundled `yt-dlp` pin in `scripts/prepare-sidecars.js` and `crates/savewave-core/src/lib.rs` (runtime apps also auto-update `yt-dlp` every 24h).
+3. Rebuild static assets (`npm run build`), verify tests (`npm run typecheck && cargo test -p savewave-core`), commit, and push:
+   ```bash
+   git push origin main
+   git tag -a vX.Y.Z -m "Savewave vX.Y.Z"
+   git push origin vX.Y.Z
+   ```
+
+---
+
 Made by **Kuber Bassi** · [kuberbassi.com](https://kuberbassi.com/) · MIT License
