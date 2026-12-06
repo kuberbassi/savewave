@@ -29,8 +29,8 @@ android {
         applicationId "com.kuberbassi.savewave"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2000000
-        versionName "2.0.0"
+        versionCode 2000100
+        versionName "2.0.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 

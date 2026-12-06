@@ -155,6 +155,7 @@ class AndroidDownloadEngine(private val context: Context) {
     suspend fun downloadMedia(
         media: ResolvedMedia,
         mode: String,
+        onEta: (Long) -> Unit = {},
         onProgress: (Float) -> Unit,
     ): Result<String> = withContext(Dispatchers.IO) {
         val jobId = UUID.randomUUID().toString()
@@ -223,9 +224,12 @@ class AndroidDownloadEngine(private val context: Context) {
                 }
             }
 
-            YoutubeDL.getInstance().execute(req, jobId) { progress, _, _ ->
+            YoutubeDL.getInstance().execute(req, jobId) { progress, etaInSeconds, _ ->
                 if (progress >= 0f) {
                     onProgress(progress.coerceIn(0f, 100f))
+                }
+                if (etaInSeconds > 0L) {
+                    onEta(etaInSeconds)
                 }
             }
 

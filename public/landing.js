@@ -115,12 +115,12 @@ const LandingPage = () => {
   }, /*#__PURE__*/React.createElement(DownloadButton, {
     href: windowsUrl,
     label: "DOWNLOAD FOR WINDOWS",
-    detail: "v2.0.0 · 49.6 MB · TAURI V2 EXE",
+    detail: `v${appVersion} · TAURI V2 EXE`,
     primary: true
   }), /*#__PURE__*/React.createElement(DownloadButton, {
     href: androidUrl,
     label: "DOWNLOAD FOR ANDROID",
-    detail: "v2.0.0 · 56.1 MB · KOTLIN ARM64 APK"
+    detail: `v${appVersion} · KOTLIN ARM64 APK`
   })), /*#__PURE__*/React.createElement("div", {
     className: "flex flex-wrap items-center gap-4 mt-4 font-mono text-[10px] text-black/75"
   }, /*#__PURE__*/React.createElement("span", null, "Windows 10/11 (x64) · Auto-updating"), /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("span", null, "Android 10+ (arm64) · Share-to-Savewave"), /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("a", {

@@ -6,21 +6,37 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.kuberbassi.savewave.ui.components.PulsingDot
+import com.kuberbassi.savewave.ui.components.SlimProgressBar
 import com.kuberbassi.savewave.ui.theme.BrandRed
+import com.kuberbassi.savewave.ui.theme.ChamferCardShape
+import com.kuberbassi.savewave.ui.theme.InkBlack
+import com.kuberbassi.savewave.ui.theme.JetBrainsMono
 import com.kuberbassi.savewave.ui.theme.PanelDark
 import java.io.File
 
@@ -31,6 +47,8 @@ fun InstagramAuthDialog(
     onSuccess: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var pageLoading by remember { mutableStateOf(true) }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -38,34 +56,53 @@ fun InstagramAuthDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
-                .fillMaxHeight(0.84f)
+                .fillMaxHeight(0.86f)
+                .clip(ChamferCardShape)
                 .background(PanelDark)
-                .border(2.dp, BrandRed)
+                .border(2.dp, BrandRed, ChamferCardShape)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(BrandRed)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = "INSTAGRAM LOGIN",
-                    color = Color.White,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                )
-                TextButton(onClick = onDismiss) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PulsingDot(color = InkBlack, size = 8.dp)
+                    Text(
+                        text = "ON-DEVICE INSTAGRAM LOGIN",
+                        color = InkBlack,
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.sp,
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .background(InkBlack)
+                        .clickable { onDismiss() }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
                     Text(
                         text = "CLOSE",
                         color = Color.White,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.sp,
                     )
                 }
+            }
+
+            if (pageLoading) {
+                SlimProgressBar(progress = null)
             }
 
             AndroidView(
@@ -79,6 +116,7 @@ fun InstagramAuthDialog(
                         webViewClient = object : WebViewClient() {
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 super.onPageFinished(view, url)
+                                pageLoading = false
                                 val rawCookies = CookieManager.getInstance()
                                     .getCookie("https://www.instagram.com/") ?: return
                                 val pairs = rawCookies.split(";")

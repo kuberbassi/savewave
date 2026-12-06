@@ -6,5 +6,5 @@ pub mod sources;
 pub mod spotify;
 pub mod updater;
 
-pub const APP_VERSION: &str = "2.0.0";
-pub const YTDLP_PINNED_VERSION: &str = "2026.11.23";
+pub const APP_VERSION: &str = "2.0.1";
+pub const YTDLP_PINNED_VERSION: &str = "2026.12.06";

@@ -71,8 +71,8 @@ const LandingPage = () => {
               One shared Rust engine powering native Windows and Android apps. No accounts, no cloud proxies, no tracking — and <code className="font-mono font-bold">yt-dlp</code> updates itself automatically.
             </p>
             <div id="download" className="landing-downloads">
-              <DownloadButton href={windowsUrl} label="DOWNLOAD FOR WINDOWS" detail="v2.0.0 · 49.6 MB · TAURI V2 EXE" primary />
-              <DownloadButton href={androidUrl} label="DOWNLOAD FOR ANDROID" detail="v2.0.0 · 56.1 MB · KOTLIN ARM64 APK" />
+              <DownloadButton href={windowsUrl} label="DOWNLOAD FOR WINDOWS" detail={`v${appVersion} · TAURI V2 EXE`} primary />
+              <DownloadButton href={androidUrl} label="DOWNLOAD FOR ANDROID" detail={`v${appVersion} · KOTLIN ARM64 APK`} />
             </div>
             <div className="flex flex-wrap items-center gap-4 mt-4 font-mono text-[10px] text-black/75">
               <span>Windows 10/11 (x64) · Auto-updating</span>

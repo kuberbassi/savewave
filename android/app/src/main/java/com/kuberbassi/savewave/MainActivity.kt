@@ -1,8 +1,10 @@
 package com.kuberbassi.savewave
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableStateOf
@@ -14,7 +16,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        runCatching { enableEdgeToEdge() }
+        runCatching {
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.light(
+                    Color.parseColor("#E03D27"),
+                    Color.parseColor("#E03D27"),
+                ),
+                navigationBarStyle = SystemBarStyle.dark(
+                    Color.parseColor("#08080A"),
+                ),
+            )
+        }
         handleShareIntent(intent)
         setContent {
             SavewaveTheme {
