@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -34,8 +33,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -89,11 +86,9 @@ import com.kuberbassi.savewave.ui.components.PulsingDot
 import com.kuberbassi.savewave.ui.components.RigButton
 import com.kuberbassi.savewave.ui.components.RigButtonVariant
 import com.kuberbassi.savewave.ui.components.RigCard
-import com.kuberbassi.savewave.ui.components.RigMarqueeBar
 import com.kuberbassi.savewave.ui.components.RigSpinner
 import com.kuberbassi.savewave.ui.components.SlimProgressBar
 import com.kuberbassi.savewave.ui.components.paperDarkTexture
-import com.kuberbassi.savewave.ui.theme.BorderOnRed
 import com.kuberbassi.savewave.ui.theme.BorderRed
 import com.kuberbassi.savewave.ui.theme.BorderStrong
 import com.kuberbassi.savewave.ui.theme.BorderSubtle
@@ -118,7 +113,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-private const val APP_VERSION = "2.0.1"
+private const val APP_VERSION = "2.0.2"
 private const val HISTORY_PAGE_SIZE = 8
 
 private enum class AppTab(val label: String) {
@@ -126,30 +121,6 @@ private enum class AppTab(val label: String) {
     HISTORY("HISTORY"),
     PRIVACY("PRIVACY"),
 }
-
-private data class SupportedPlatformSpec(
-    val key: String,
-    val label: String,
-    val capability: String,
-)
-
-private val SUPPORTED_PLATFORMS = listOf(
-    SupportedPlatformSpec("youtube", "YouTube", "VIDEO + AUDIO"),
-    SupportedPlatformSpec("instagram", "Instagram Reels", "PUBLIC REELS"),
-    SupportedPlatformSpec("soundcloud", "SoundCloud", "AUDIO"),
-    SupportedPlatformSpec("spotify", "Spotify", "SMART MATCH"),
-    SupportedPlatformSpec("direct", "Direct Media", "MEDIA FILES"),
-)
-
-private val TICKER_ITEMS = listOf(
-    "BEST AVAILABLE QUALITY",
-    "LOCAL PROCESSING",
-    "ZERO DATABASE",
-    "NO MEDIA STORAGE",
-    "ON-DEVICE HISTORY",
-    "AUTOMATIC SOURCE DETECTION",
-    "DIRECT DOWNLOADS",
-)
 
 private val PRIVACY_CARDS = listOf(
     "No Database" to "No accounts or persistent server-side download history.",
@@ -423,7 +394,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(BrandRed)
+                .background(PanelDark)
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -444,7 +415,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
                 )
                 Text(
                     text = "SAVEWAVE",
-                    color = InkBlack,
+                    color = Color.White,
                     fontFamily = SpaceGrotesk,
                     fontWeight = FontWeight.Bold,
                     fontSize = 20.sp,
@@ -458,29 +429,29 @@ fun SavewaveApp(sharedUrl: String? = null) {
                     .padding(horizontal = 9.dp, vertical = 4.dp),
             ) {
                 Text(
-                    text = "v$APP_VERSION · RUST CORE",
-                    color = InkBlack,
+                    text = "v$APP_VERSION",
+                    color = TextMuted,
                     fontFamily = JetBrainsMono,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 9.5.sp,
+                    fontSize = 12.sp,
                     letterSpacing = 1.sp,
                 )
             }
         }
 
-        // Hairline divider matching `border-b border-black/20`
+        // Header divider
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(BorderOnRed)
+                .background(BorderSubtle)
         )
 
         // 2. SIGNATURE MOBILE TABS (.mobile-tabs in public/style.css)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(BrandRed),
+                .background(PanelDark),
         ) {
             AppTab.entries.forEach { tab ->
                 val selected = activeTab == tab
@@ -504,10 +475,10 @@ fun SavewaveApp(sharedUrl: String? = null) {
                 ) {
                     Text(
                         text = label,
-                        color = if (selected) InkBlack else InkBlack.copy(alpha = 0.62f),
+                        color = if (selected) Color.White else TextMuted,
                         fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         letterSpacing = 0.8.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -521,7 +492,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .height(if (selected) 3.dp else 1.dp)
-                            .background(if (selected) InkBlack else Color.Black.copy(alpha = 0.22f))
+                            .background(if (selected) BrandRed else BorderSubtle)
                     )
                 }
             }
@@ -680,156 +651,33 @@ private fun DownloaderPage(
     val isUnavailable = detection?.unavailable == true
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // RED HERO SECTION (matching landing.jsx & app.jsx)
+        // Keep the task prominent and the supporting copy brief.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(BrandRed)
-                .padding(horizontal = 16.dp, vertical = 18.dp),
+                .background(PanelDark)
+                .padding(horizontal = 18.dp, vertical = 20.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .background(Color.Black.copy(alpha = 0.11f))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(InkBlack)
-                )
-                Text(
-                    text = "RUST CORE · NATIVE KOTLIN",
-                    color = InkBlack,
-                    fontFamily = JetBrainsMono,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
-                    letterSpacing = 1.2.sp,
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-
             Text(
-                text = "Paste. Resolve. Save.",
-                color = InkBlack,
+                text = "Save media, simply.",
+                color = Color.White,
                 fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.Bold,
-                fontSize = 32.sp,
+                fontSize = 30.sp,
                 lineHeight = 36.sp,
-                letterSpacing = (-0.8).sp,
             )
-            Text(
-                text = "No accounts. No storage.",
-                color = InkBlack.copy(alpha = 0.80f),
-                fontFamily = SpaceGrotesk,
-                fontWeight = FontWeight.Bold,
-                fontSize = 28.sp,
-                lineHeight = 33.sp,
-                letterSpacing = (-0.6).sp,
-            )
-
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(5.dp))
 
             Text(
-                text = "Paste or share any public media link. Savewave resolves it locally and saves the best available quality.",
-                color = InkBlack.copy(alpha = 0.88f),
+                text = "Paste or share a supported link to get started.",
+                color = TextMuted,
                 fontFamily = SpaceGrotesk,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                fontSize = 16.sp,
+                lineHeight = 23.sp,
             )
-
-            Spacer(Modifier.height(16.dp))
-
-            // SUPPORTED SOURCES PANEL (chamfered dark card on red canvas, horizontal snap cards on mobile)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(ChamferCardShape)
-                    .paperDarkTexture(PanelDark)
-                    .border(1.dp, BorderStrong, ChamferCardShape)
-                    .padding(14.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .background(BrandRed.copy(alpha = 0.12f))
-                            .border(1.dp, BorderRed)
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    ) {
-                        Text(
-                            text = "SUPPORTED SOURCES",
-                            color = BrandRed,
-                            fontFamily = JetBrainsMono,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 9.sp,
-                            letterSpacing = 1.2.sp,
-                        )
-                    }
-                    Text(
-                        text = "AUTO DETECT · LOCAL",
-                        color = EmeraldReady,
-                        fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp,
-                        letterSpacing = 0.8.sp,
-                    )
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(end = 4.dp),
-                ) {
-                    items(SUPPORTED_PLATFORMS, key = { it.key }) { spec ->
-                        Column(
-                            modifier = Modifier
-                                .width(114.dp)
-                                .height(86.dp)
-                                .background(PanelSoft)
-                                .border(1.dp, BorderSubtle)
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            PlatformVectorIcon(platform = spec.key, size = 22.dp)
-                            Spacer(Modifier.height(7.dp))
-                            Text(
-                                text = spec.label,
-                                color = Color.White,
-                                fontFamily = JetBrainsMono,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = spec.capability,
-                                color = BrandRed,
-                                fontFamily = JetBrainsMono,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 7.5.sp,
-                                letterSpacing = 0.8.sp,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
         }
 
-        // INFINITE MARQUEE BAR
-        RigMarqueeBar(items = TICKER_ITEMS)
-
-        // DARK OBSIDIAN TOOL WORKSPACE
+        // Focus the workspace on the input and its current state.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -850,7 +698,7 @@ private fun DownloaderPage(
                             color = TextMuted,
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             letterSpacing = 1.2.sp,
                         )
                         Text(
@@ -858,7 +706,7 @@ private fun DownloaderPage(
                             color = BrandRed,
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             letterSpacing = 0.8.sp,
                         )
                     }
@@ -881,12 +729,12 @@ private fun DownloaderPage(
                                 text = "LOCAL RUST ENGINE",
                                 color = TextSecondary,
                                 fontFamily = JetBrainsMono,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 letterSpacing = 0.8.sp,
                             )
                             Text(
                                 text = when {
-                                    engineState.ready -> "CONNECTED • yt-dlp ${engineState.version}"
+                                    engineState.ready -> "CONNECTED"
                                     engineState.initializing -> "CHECKING"
                                     else -> "UNAVAILABLE"
                                 },
@@ -897,7 +745,7 @@ private fun DownloaderPage(
                                 },
                                 fontFamily = JetBrainsMono,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 letterSpacing = 0.6.sp,
                             )
                         }
@@ -906,7 +754,7 @@ private fun DownloaderPage(
                                 text = engineState.error,
                                 color = TextMuted,
                                 fontFamily = JetBrainsMono,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                             )
                         }
                     }
@@ -977,7 +825,7 @@ private fun DownloaderPage(
                                         color = BrandRed,
                                         fontFamily = JetBrainsMono,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp,
+                                        fontSize = 12.sp,
                                         letterSpacing = 0.7.sp,
                                     )
                                 }
@@ -986,7 +834,7 @@ private fun DownloaderPage(
                                     text = "READY FOR LINK",
                                     color = TextDim,
                                     fontFamily = JetBrainsMono,
-                                    fontSize = 9.5.sp,
+                                    fontSize = 12.sp,
                                     letterSpacing = 0.8.sp,
                                 )
                             }
@@ -1003,7 +851,7 @@ private fun DownloaderPage(
                                         color = TextSecondary,
                                         fontFamily = JetBrainsMono,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp,
+                                        fontSize = 12.sp,
                                         letterSpacing = 1.sp,
                                     )
                                 }
@@ -1015,11 +863,11 @@ private fun DownloaderPage(
                                         .padding(horizontal = 10.dp, vertical = 5.dp),
                                 ) {
                                     Text(
-                                        text = "✕ CLEAR",
+                                        text = "× CLEAR",
                                         color = TextMuted,
                                         fontFamily = JetBrainsMono,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp,
+                                        fontSize = 12.sp,
                                         letterSpacing = 0.8.sp,
                                     )
                                 }
@@ -1078,7 +926,7 @@ private fun DownloaderPage(
                                     color = BrandRed,
                                     fontFamily = JetBrainsMono,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     textAlign = TextAlign.Center,
                                 )
                             }
@@ -1101,7 +949,7 @@ private fun DownloaderPage(
                                     color = BrandRed,
                                     fontFamily = JetBrainsMono,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 12.sp,
                                     letterSpacing = 0.8.sp,
                                 )
                             }
@@ -1124,7 +972,7 @@ private fun DownloaderPage(
                                     color = BrandRed,
                                     fontFamily = JetBrainsMono,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 12.sp,
                                     letterSpacing = 0.8.sp,
                                 )
                             }
@@ -1154,7 +1002,7 @@ private fun DownloaderPage(
                                             color = if (selected) Color.White else TextMuted,
                                             fontFamily = JetBrainsMono,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             letterSpacing = 1.2.sp,
                                         )
                                     }
@@ -1182,7 +1030,7 @@ private fun DownloaderPage(
                                     color = EmeraldReady,
                                     fontFamily = JetBrainsMono,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     letterSpacing = 1.6.sp,
                                 )
                                 Column(
@@ -1222,7 +1070,7 @@ private fun DownloaderPage(
                                                     color = TextMuted,
                                                     fontFamily = JetBrainsMono,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 10.sp,
+                                                    fontSize = 12.sp,
                                                 )
                                             }
                                         }
@@ -1243,7 +1091,7 @@ private fun DownloaderPage(
                                                 text = media.creator,
                                                 color = TextMuted,
                                                 fontFamily = JetBrainsMono,
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
@@ -1257,7 +1105,7 @@ private fun DownloaderPage(
                                                 color = BrandRed,
                                                 fontFamily = JetBrainsMono,
                                                 fontWeight = FontWeight.Medium,
-                                                fontSize = 10.sp,
+                                                fontSize = 12.sp,
                                                 lineHeight = 14.sp,
                                             )
                                         }
@@ -1288,7 +1136,7 @@ private fun DownloaderPage(
                                                     text = "ETA ${downloadEtaSec / 60}:${(downloadEtaSec % 60).toString().padStart(2, '0')}",
                                                     color = TextMuted,
                                                     fontFamily = JetBrainsMono,
-                                                    fontSize = 10.sp,
+                                                    fontSize = 12.sp,
                                                     textAlign = TextAlign.Center,
                                                     modifier = Modifier.fillMaxWidth(),
                                                 )
@@ -1298,7 +1146,7 @@ private fun DownloaderPage(
                                                 color = TextMuted,
                                                 fontFamily = JetBrainsMono,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = 10.sp,
+                                                fontSize = 12.sp,
                                                 letterSpacing = 1.sp,
                                                 textAlign = TextAlign.Center,
                                                 modifier = Modifier
@@ -1348,7 +1196,7 @@ private fun HistoryPage(
                             color = TextMuted,
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 10.5.sp,
+                            fontSize = 12.sp,
                             letterSpacing = 1.1.sp,
                         )
                         Spacer(Modifier.height(2.dp))
@@ -1356,7 +1204,7 @@ private fun HistoryPage(
                             text = "Stored locally by this app • Never synced",
                             color = TextDim,
                             fontFamily = JetBrainsMono,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                         )
                     }
                     if (history.isNotEmpty()) {
@@ -1370,7 +1218,7 @@ private fun HistoryPage(
                                 color = Color.White,
                                 fontFamily = JetBrainsMono,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 letterSpacing = 0.8.sp,
                             )
                         }
@@ -1398,7 +1246,7 @@ private fun HistoryPage(
                             text = "Resolved media you save appears here and stays strictly on your phone.",
                             color = TextDim,
                             fontFamily = JetBrainsMono,
-                            fontSize = 10.5.sp,
+                            fontSize = 12.sp,
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(4.dp))
@@ -1412,7 +1260,7 @@ private fun HistoryPage(
                                 color = Color.White,
                                 fontFamily = JetBrainsMono,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 10.5.sp,
+                                fontSize = 12.sp,
                                 letterSpacing = 1.sp,
                             )
                         }
@@ -1456,7 +1304,7 @@ private fun HistoryPage(
                                         text = "$sourceLabel • ${item.mediaType.uppercase()} • ${fmt.format(Date(item.timestamp))}",
                                         color = TextDim,
                                         fontFamily = JetBrainsMono,
-                                        fontSize = 10.sp,
+                                        fontSize = 12.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -1467,7 +1315,7 @@ private fun HistoryPage(
                                     color = EmeraldReady,
                                     fontFamily = JetBrainsMono,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 9.5.sp,
+                                    fontSize = 12.sp,
                                     letterSpacing = 0.8.sp,
                                 )
                             }
@@ -1486,7 +1334,7 @@ private fun HistoryPage(
                                     color = Color.White,
                                     fontFamily = JetBrainsMono,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     letterSpacing = 1.sp,
                                 )
                             }
@@ -1518,7 +1366,7 @@ private fun PrivacyPage(
                         color = BrandRed,
                         fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         letterSpacing = 1.4.sp,
                     )
                     Text(
@@ -1552,7 +1400,7 @@ private fun PrivacyPage(
                                 text = copy,
                                 color = TextMuted,
                                 fontFamily = JetBrainsMono,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 lineHeight = 16.sp,
                             )
                         }
@@ -1577,14 +1425,14 @@ private fun PrivacyPage(
                             color = Color.White,
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                         )
                         Text(
                             text = "YT-DLP ${engineState.version}",
                             color = EmeraldReady,
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                         )
                     }
 
@@ -1599,7 +1447,7 @@ private fun PrivacyPage(
                             color = Color.White,
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             letterSpacing = 1.sp,
                         )
                     }
@@ -1615,7 +1463,7 @@ private fun PrivacyPage(
                             color = Color.White,
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             letterSpacing = 1.sp,
                         )
                     }
@@ -1664,7 +1512,7 @@ private fun SavewaveFooter(
                 text = "v$APP_VERSION",
                 color = TextDim,
                 fontFamily = JetBrainsMono,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
             )
         }
 
@@ -1678,7 +1526,7 @@ private fun SavewaveFooter(
                     color = TextMuted,
                     fontFamily = JetBrainsMono,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     letterSpacing = 0.8.sp,
                     modifier = Modifier
                         .clickable(
@@ -1699,19 +1547,19 @@ private fun SavewaveFooter(
                 color = Color.White,
                 fontFamily = JetBrainsMono,
                 fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 modifier = Modifier.clickable { onOpenExternal("https://github.com/kuberbassi/savewave") },
             )
-            Text(text = "•", color = TextDim, fontFamily = JetBrainsMono, fontSize = 10.sp)
+            Text(text = "•", color = TextDim, fontFamily = JetBrainsMono, fontSize = 12.sp)
             Text(
                 text = "KUBERBASSI.COM",
                 color = Color.White,
                 fontFamily = JetBrainsMono,
                 fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 modifier = Modifier.clickable { onOpenExternal("https://kuberbassi.com") },
             )
-            Text(text = "•", color = TextDim, fontFamily = JetBrainsMono, fontSize = 10.sp)
+            Text(text = "•", color = TextDim, fontFamily = JetBrainsMono, fontSize = 12.sp)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1721,7 +1569,7 @@ private fun SavewaveFooter(
                     text = "© 2026 SAVEWAVE",
                     color = TextMuted,
                     fontFamily = JetBrainsMono,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                 )
             }
         }

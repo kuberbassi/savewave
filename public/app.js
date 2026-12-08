@@ -7,8 +7,6 @@ const HISTORY_STORAGE_LIMIT = 50;
 const HISTORY_PAGE_SIZE = 8;
 const RESOLVE_TIMEOUT_MS = 30000;
 const {
-  platforms: SUPPORTED_PLATFORMS,
-  tickerItems: TICKER_ITEMS,
   releasesUrl: APP_INSTALL_URL
 } = window.SavewaveConfig;
 
@@ -220,20 +218,6 @@ const RigCard = ({
     className: `paper-dark-texture border border-white/10 p-6 md:p-8 shadow-2xl relative overflow-hidden ${className}`
   }, children);
 };
-const PlatformCard = ({
-  platform
-}) => /*#__PURE__*/React.createElement("div", {
-  title: platform.title,
-  className: "platform-card card-hover-lift",
-  "aria-label": `${platform.label}: ${platform.capability}`
-}, /*#__PURE__*/React.createElement(PlatformIcon, {
-  name: platform.name,
-  className: "w-6 h-6 mb-2"
-}), /*#__PURE__*/React.createElement("span", {
-  className: "font-mono font-bold text-[10px] text-white"
-}, platform.label), /*#__PURE__*/React.createElement("span", {
-  className: "font-mono text-[7px] text-[#e03d27] tracking-wider mt-1"
-}, platform.capability));
 
 // Main Savewave Application
 const SavewaveApp = () => {
@@ -792,11 +776,9 @@ const SavewaveApp = () => {
     className: "lg:col-span-6 flex flex-col justify-center"
   }, /*#__PURE__*/React.createElement("h1", {
     className: "text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-black leading-tight mb-5 md:mb-6"
-  }, "Paste. Resolve. Save.", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
-    className: "opacity-90"
-  }, "No accounts. No storage.")), /*#__PURE__*/React.createElement("p", {
+  }, "Save media, simply."), /*#__PURE__*/React.createElement("p", {
     className: "text-base sm:text-lg md:text-xl font-normal text-black/90 max-w-xl leading-relaxed mb-7 md:mb-8"
-  }, "Paste a public media link. Savewave resolves it locally and automatically saves the best available quality in the most suitable extension."), /*#__PURE__*/React.createElement("div", {
+  }, "Paste a supported link, preview it, and save it to this device."), /*#__PURE__*/React.createElement("div", {
     className: "flex flex-wrap items-center gap-4"
   }, /*#__PURE__*/React.createElement(RigButton, {
     variant: "primary",
@@ -806,37 +788,7 @@ const SavewaveApp = () => {
     variant: "outline",
     className: "text-sm py-4 px-8 border-black/40 text-black hover:bg-black/10",
     onClick: () => navigateToTab('history')
-  }, "LOCAL HISTORY"))), /*#__PURE__*/React.createElement("div", {
-    className: "lg:col-span-6"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "paper-dark-texture border border-white/15 p-5 md:p-7 shadow-2xl btn-chamfer"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "flex justify-between items-center mb-6"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "font-mono text-[10px] uppercase tracking-widest text-[#e03d27] font-bold border border-[#e03d27]/40 px-2.5 py-0.5 bg-[#e03d27]/10"
-  }, "SUPPORTED SOURCES"), /*#__PURE__*/React.createElement("span", {
-    className: "font-mono text-[10px] text-zinc-500 font-semibold"
-  }, "AUTO DETECT")), /*#__PURE__*/React.createElement("div", {
-    className: "platform-grid mb-6"
-  }, SUPPORTED_PLATFORMS.map(platform => /*#__PURE__*/React.createElement(PlatformCard, {
-    key: platform.name,
-    platform: platform
-  }))), /*#__PURE__*/React.createElement("p", {
-    className: "text-center font-mono text-[11px] text-zinc-400 border-t border-white/10 pt-4"
-  }, "Paste any supported media link. Savewave detects the source automatically.")))), /*#__PURE__*/React.createElement("div", {
-    className: "relative z-10 bg-black text-white py-3.5 border-y border-white/10 overflow-hidden font-mono text-xs tracking-widest uppercase my-4"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "landing-marquee-track",
-    "aria-label": TICKER_ITEMS.join(', ')
-  }, [0, 1].map(copy => /*#__PURE__*/React.createElement("div", {
-    className: "landing-marquee-group",
-    "aria-hidden": copy === 1,
-    key: copy
-  }, TICKER_ITEMS.map(item => /*#__PURE__*/React.createElement(React.Fragment, {
-    key: item
-  }, /*#__PURE__*/React.createElement("span", null, item), /*#__PURE__*/React.createElement("b", {
-    "aria-hidden": "true"
-  }, "•"))))))), /*#__PURE__*/React.createElement("main", {
+  }, "LOCAL HISTORY")))), /*#__PURE__*/React.createElement("main", {
     ref: mainContentRef,
     className: "relative z-10 paper-dark-texture border-t border-white/10 pt-8 md:pt-12 pb-16 md:pb-24 px-3 sm:px-6 md:px-12 flex-1 scroll-mt-12"
   }, /*#__PURE__*/React.createElement("div", {
@@ -852,7 +804,7 @@ const SavewaveApp = () => {
     className: `helper-status helper-${engineStatus.state}`,
     role: "status",
     "aria-live": "polite"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", null, engineStatus.platform === 'web' ? 'WEB CAPABILITY' : 'LOCAL RUST ENGINE'), /*#__PURE__*/React.createElement("strong", null, engineStatus.state === 'ready' ? engineStatus.platform === 'web' ? 'LIMITED' : `CONNECTED${engineStatus.engineVersion ? ` • yt-dlp ${engineStatus.engineVersion}` : ''}` : engineStatus.state === 'checking' ? 'CHECKING' : 'UNAVAILABLE')), engineStatus.platform === 'web' && engineStatus.state === 'ready' && /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", null, engineStatus.platform === 'web' ? 'WEB CAPABILITY' : 'LOCAL RUST ENGINE'), /*#__PURE__*/React.createElement("strong", null, engineStatus.state === 'ready' ? engineStatus.platform === 'web' ? 'LIMITED' : 'CONNECTED' : engineStatus.state === 'checking' ? 'CHECKING' : 'UNAVAILABLE')), engineStatus.platform === 'web' && engineStatus.state === 'ready' && /*#__PURE__*/React.createElement("div", {
     className: "helper-actions"
   }, /*#__PURE__*/React.createElement("span", null, "Direct media works here. Full source support is available in the Savewave app."), /*#__PURE__*/React.createElement("a", {
     href: APP_INSTALL_URL,

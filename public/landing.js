@@ -1,8 +1,7 @@
 const {
   version: BUNDLED_VERSION,
   platforms: PLATFORMS,
-  releasesUrl: RELEASE_PAGE,
-  tickerItems: TICKER_ITEMS
+  releasesUrl: RELEASE_PAGE
 } = window.SavewaveConfig;
 const OfficialIcon = ({
   name
@@ -50,7 +49,6 @@ const LandingPage = () => {
   const [androidUrl, setAndroidUrl] = React.useState(RELEASE_PAGE);
   const [releaseNotesUrl, setReleaseNotesUrl] = React.useState(RELEASE_PAGE);
   const [appVersion, setAppVersion] = React.useState(BUNDLED_VERSION);
-  const [summary, setSummary] = React.useState('Rust core rewrite, Spotify Matcher v2, Tauri v2 desktop, Native Kotlin Android, auto-updating yt-dlp.');
   React.useEffect(() => {
     fetch('/client-version.json', {
       cache: 'no-store'
@@ -60,11 +58,10 @@ const LandingPage = () => {
       if (typeof release.androidDownloadUrl === 'string' && release.androidDownloadUrl.startsWith('https://github.com/')) setAndroidUrl(release.androidDownloadUrl);
       if (typeof release.changelogUrl === 'string' && release.changelogUrl.startsWith('https://github.com/')) setReleaseNotesUrl(release.changelogUrl);
       if (/^\d+\.\d+\.\d+$/.test(release.version)) setAppVersion(release.version);
-      if (typeof release.summary === 'string' && release.summary.trim()) setSummary(release.summary.trim());
     }).catch(() => {});
   }, []);
   return /*#__PURE__*/React.createElement("div", {
-    className: "relative z-10 min-h-screen flex flex-col"
+    className: "landing-page relative z-10 min-h-screen flex flex-col"
   }, /*#__PURE__*/React.createElement("div", {
     className: "rig-scanlines-bg"
   }), /*#__PURE__*/React.createElement("nav", {
@@ -103,13 +100,9 @@ const LandingPage = () => {
     className: "w-2 h-2 rounded-full bg-black"
   }), "RUST CORE · TAURI V2 · NATIVE KOTLIN"), /*#__PURE__*/React.createElement("h1", {
     className: "text-5xl md:text-6xl font-bold tracking-tight text-black leading-tight mb-6"
-  }, "Paste. Resolve. Save.", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
-    className: "opacity-80"
-  }, "100% on your device.")), /*#__PURE__*/React.createElement("p", {
+  }, "Save media,", /*#__PURE__*/React.createElement("br", null), " simply."), /*#__PURE__*/React.createElement("p", {
     className: "text-lg md:text-xl text-black/90 leading-relaxed max-w-xl mb-8"
-  }, "One shared Rust engine powering native Windows and Android apps. No accounts, no cloud proxies, no tracking — and ", /*#__PURE__*/React.createElement("code", {
-    className: "font-mono font-bold"
-  }, "yt-dlp"), " updates itself automatically."), /*#__PURE__*/React.createElement("div", {
+  }, "Download the native app for Windows or Android. Paste or share a supported link and save media directly to your device."), /*#__PURE__*/React.createElement("div", {
     id: "download",
     className: "landing-downloads"
   }, /*#__PURE__*/React.createElement(DownloadButton, {
@@ -123,12 +116,12 @@ const LandingPage = () => {
     detail: `v${appVersion} · KOTLIN ARM64 APK`
   })), /*#__PURE__*/React.createElement("div", {
     className: "flex flex-wrap items-center gap-4 mt-4 font-mono text-[10px] text-black/75"
-  }, /*#__PURE__*/React.createElement("span", null, "Windows 10/11 (x64) · Auto-updating"), /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("span", null, "Android 10+ (arm64) · Share-to-Savewave"), /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("a", {
+  }, /*#__PURE__*/React.createElement("span", null, "Windows 10/11 · Android 10+"), /*#__PURE__*/React.createElement("a", {
     href: releaseNotesUrl,
     target: "_blank",
     rel: "noopener noreferrer",
     className: "underline font-bold text-black hover:opacity-80"
-  }, "v", appVersion, " Release Notes →"))), /*#__PURE__*/React.createElement("div", {
+  }, "Release notes"))), /*#__PURE__*/React.createElement("div", {
     className: "lg:col-span-6 paper-dark-texture border border-white/15 p-5 md:p-7 shadow-2xl btn-chamfer"
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex justify-between items-center mb-6"
@@ -150,36 +143,8 @@ const LandingPage = () => {
   }), /*#__PURE__*/React.createElement("strong", {
     className: "font-mono text-[10px] text-white"
   }, label), /*#__PURE__*/React.createElement("small", {
-    className: "font-mono text-[7px] text-[#e03d27] tracking-wider mt-1"
-  }, capability)))), /*#__PURE__*/React.createElement("p", {
-    className: "text-center font-mono text-[11px] text-zinc-400 border-t border-white/10 pt-4"
-  }, summary))), /*#__PURE__*/React.createElement("div", {
-    className: "relative z-10 bg-black text-white py-3.5 border-y border-white/10 overflow-hidden font-mono text-xs tracking-widest uppercase"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "landing-marquee-track",
-    "aria-label": TICKER_ITEMS.join(', ')
-  }, [0, 1].map(copy => /*#__PURE__*/React.createElement("div", {
-    className: "landing-marquee-group",
-    "aria-hidden": copy === 1,
-    key: copy
-  }, TICKER_ITEMS.map(item => /*#__PURE__*/React.createElement(React.Fragment, {
-    key: item
-  }, /*#__PURE__*/React.createElement("span", null, item), /*#__PURE__*/React.createElement("b", {
-    "aria-hidden": "true"
-  }, "•"))))))), /*#__PURE__*/React.createElement("section", {
-    className: "paper-dark-texture text-white border-b border-white/10"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "max-w-6xl mx-auto px-6 py-10 grid grid-cols-2 md:grid-cols-4 gap-6 text-center font-mono"
-  }, [['-72.6%', 'SMALLER WINDOWS EXE', '181 MB → 49.6 MB'], ['100%', 'SPOTIFY MATCH RATE', '2.3× – 3.5× faster'], ['24H', 'AUTO YT-DLP UPDATES', 'Self-maintaining'], ['0 KB', 'CLOUD STORAGE', '100% on-device']].map(([stat, label, sub]) => /*#__PURE__*/React.createElement("div", {
-    key: label,
-    className: "bg-[#0d0d0e] border border-white/10 p-5 btn-chamfer"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "text-3xl md:text-4xl font-bold text-[#e03d27]"
-  }, stat), /*#__PURE__*/React.createElement("div", {
-    className: "text-[11px] font-bold tracking-widest text-white mt-2"
-  }, label), /*#__PURE__*/React.createElement("div", {
-    className: "text-[10px] text-zinc-500 mt-1"
-  }, sub))))), /*#__PURE__*/React.createElement("section", {
+    className: "font-mono text-[11px] text-zinc-400 tracking-wide mt-1"
+  }, capability)))))), /*#__PURE__*/React.createElement("section", {
     className: "paper-dark-texture text-white border-b border-white/10"
   }, /*#__PURE__*/React.createElement("div", {
     className: "max-w-6xl mx-auto px-6 py-10 grid grid-cols-1 sm:grid-cols-3 gap-8 text-center"

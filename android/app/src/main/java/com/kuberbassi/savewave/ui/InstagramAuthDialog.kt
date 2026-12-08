@@ -10,9 +10,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -28,14 +28,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kuberbassi.savewave.ui.components.PulsingDot
 import com.kuberbassi.savewave.ui.components.SlimProgressBar
 import com.kuberbassi.savewave.ui.theme.BrandRed
-import com.kuberbassi.savewave.ui.theme.ChamferCardShape
-import com.kuberbassi.savewave.ui.theme.InkBlack
 import com.kuberbassi.savewave.ui.theme.JetBrainsMono
 import com.kuberbassi.savewave.ui.theme.PanelDark
 import java.io.File
@@ -57,15 +56,15 @@ fun InstagramAuthDialog(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .fillMaxHeight(0.86f)
-                .clip(ChamferCardShape)
+                .clip(RoundedCornerShape(16.dp))
                 .background(PanelDark)
-                .border(2.dp, BrandRed, ChamferCardShape)
+                .border(1.dp, BrandRed.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(BrandRed)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .background(PanelDark)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -73,21 +72,22 @@ fun InstagramAuthDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    PulsingDot(color = InkBlack, size = 8.dp)
+                    PulsingDot(color = BrandRed, size = 7.dp)
                     Text(
-                        text = "ON-DEVICE INSTAGRAM LOGIN",
-                        color = InkBlack,
+                        text = "INSTAGRAM LOGIN",
+                        color = Color.White,
                         fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
-                        letterSpacing = 1.sp,
+                        fontSize = 13.sp,
+                        letterSpacing = 0.5.sp,
                     )
                 }
 
                 Box(
                     modifier = Modifier
-                        .background(InkBlack)
+                        .background(BrandRed.copy(alpha = 0.14f))
                         .clickable { onDismiss() }
+                        .defaultMinSize(minWidth = 64.dp, minHeight = 44.dp)
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                 ) {
                     Text(
@@ -95,8 +95,8 @@ fun InstagramAuthDialog(
                         color = Color.White,
                         fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
-                        letterSpacing = 1.sp,
+                        fontSize = 12.sp,
+                        letterSpacing = 0.3.sp,
                     )
                 }
             }
@@ -106,7 +106,7 @@ fun InstagramAuthDialog(
             }
 
             AndroidView(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 factory = { ctx ->
                     WebView(ctx).apply {
                         settings.javaScriptEnabled = true

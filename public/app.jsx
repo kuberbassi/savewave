@@ -3,7 +3,7 @@ const { useState, useEffect, useRef } = React;
 const HISTORY_STORAGE_LIMIT = 50;
 const HISTORY_PAGE_SIZE = 8;
 const RESOLVE_TIMEOUT_MS = 30000;
-const { platforms: SUPPORTED_PLATFORMS, tickerItems: TICKER_ITEMS, releasesUrl: APP_INSTALL_URL } = window.SavewaveConfig;
+const { releasesUrl: APP_INSTALL_URL } = window.SavewaveConfig;
 
 // Custom Brutalist Dialogue Modal Component
 const BrutalistModal = ({ isOpen, title, message, onClose, primaryAction, secondaryAction }) => {
@@ -151,14 +151,6 @@ const RigCard = ({ children, className = '' }) => {
     </div>
   );
 };
-
-const PlatformCard = ({ platform }) => (
-  <div title={platform.title} className="platform-card card-hover-lift" aria-label={`${platform.label}: ${platform.capability}`}>
-    <PlatformIcon name={platform.name} className="w-6 h-6 mb-2" />
-    <span className="font-mono font-bold text-[10px] text-white">{platform.label}</span>
-    <span className="font-mono text-[7px] text-[#e03d27] tracking-wider mt-1">{platform.capability}</span>
-  </div>
-);
 
 // Main Savewave Application
 const SavewaveApp = () => {
@@ -639,11 +631,10 @@ const SavewaveApp = () => {
         {/* Hero Left Content */}
         <div className="lg:col-span-6 flex flex-col justify-center">
           <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-black leading-tight mb-5 md:mb-6">
-            Paste. Resolve. Save.<br />
-            <span className="opacity-90">No accounts. No storage.</span>
+            Save media, simply.
           </h1>
           <p className="text-base sm:text-lg md:text-xl font-normal text-black/90 max-w-xl leading-relaxed mb-7 md:mb-8">
-            Paste a public media link. Savewave resolves it locally and automatically saves the best available quality in the most suitable extension.
+            Paste a supported link, preview it, and save it to this device.
           </p>
 
           <div className="flex flex-wrap items-center gap-4">
@@ -656,38 +647,6 @@ const SavewaveApp = () => {
           </div>
         </div>
 
-        {/* HERO RIGHT PANEL: CLEAN SUPPORTED SOURCES VISUAL GRID (4x2 Rebalanced Grid) */}
-        <div className="lg:col-span-6">
-          <div className="paper-dark-texture border border-white/15 p-5 md:p-7 shadow-2xl btn-chamfer">
-
-            <div className="flex justify-between items-center mb-6">
-              <span className="font-mono text-[10px] uppercase tracking-widest text-[#e03d27] font-bold border border-[#e03d27]/40 px-2.5 py-0.5 bg-[#e03d27]/10">
-                SUPPORTED SOURCES
-              </span>
-              <span className="font-mono text-[10px] text-zinc-500 font-semibold">AUTO DETECT</span>
-            </div>
-
-            <div className="platform-grid mb-6">
-              {SUPPORTED_PLATFORMS.map((platform) => <PlatformCard key={platform.name} platform={platform} />)}
-            </div>
-
-            <p className="text-center font-mono text-[11px] text-zinc-400 border-t border-white/10 pt-4">
-              Paste any supported media link. Savewave detects the source automatically.
-            </p>
-          </div>
-        </div>
-
-      </div>
-
-      {/* REFINED PRODUCT PROPERTIES TICKER BAR */}
-      <div className="relative z-10 bg-black text-white py-3.5 border-y border-white/10 overflow-hidden font-mono text-xs tracking-widest uppercase my-4">
-        <div className="landing-marquee-track" aria-label={TICKER_ITEMS.join(', ')}>
-          {[0, 1].map((copy) => (
-            <div className="landing-marquee-group" aria-hidden={copy === 1} key={copy}>
-              {TICKER_ITEMS.map((item) => <React.Fragment key={item}><span>{item}</span><b aria-hidden="true">•</b></React.Fragment>)}
-            </div>
-          ))}
-        </div>
       </div>
 
       {/* MAIN APP TABS / ACTUAL FUNCTIONAL TOOL */}
@@ -711,7 +670,7 @@ const SavewaveApp = () => {
                   <span>{engineStatus.platform === 'web' ? 'WEB CAPABILITY' : 'LOCAL RUST ENGINE'}</span>
                   <strong>
                     {engineStatus.state === 'ready'
-                      ? (engineStatus.platform === 'web' ? 'LIMITED' : `CONNECTED${engineStatus.engineVersion ? ` • yt-dlp ${engineStatus.engineVersion}` : ''}`)
+                      ? (engineStatus.platform === 'web' ? 'LIMITED' : 'CONNECTED')
                       : engineStatus.state === 'checking' ? 'CHECKING' : 'UNAVAILABLE'}
                   </strong>
                 </div>

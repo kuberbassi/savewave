@@ -1,9 +1,9 @@
 {
-  "version": "2.0.1",
-  "downloadUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.1",
-  "windowsDownloadUrl": "https://github.com/kuberbassi/savewave/releases/download/v2.0.1/Savewave_2.0.1_x64-setup.exe",
-  "androidDownloadUrl": "https://github.com/kuberbassi/savewave/releases/download/v2.0.1/Savewave-android-arm64.apk",
-  "releaseUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.1",
-  "changelogUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.1",
-  "summary": "Redesigned native Kotlin Android UI/UX matching the Savewave desktop and web theme, yt-dlp 2026.12.06 bundled, and Rust core v2.0.1."
+  "version": "2.0.2",
+  "downloadUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.2",
+  "windowsDownloadUrl": "https://github.com/kuberbassi/savewave/releases/download/v2.0.2/Savewave_2.0.2_x64-setup.exe",
+  "androidDownloadUrl": "https://github.com/kuberbassi/savewave/releases/download/v2.0.2/Savewave-android-arm64.apk",
+  "releaseUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.2",
+  "changelogUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.2",
+  "summary": "A cleaner interface, improved readability, and refined dialogs across Windows and Android."
 }

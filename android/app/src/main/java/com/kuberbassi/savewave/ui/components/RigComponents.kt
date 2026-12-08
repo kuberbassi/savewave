@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,10 +24,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -74,6 +78,7 @@ import com.kuberbassi.savewave.ui.theme.InstagramPink
 import com.kuberbassi.savewave.ui.theme.JetBrainsMono
 import com.kuberbassi.savewave.ui.theme.PanelDark
 import com.kuberbassi.savewave.ui.theme.SoundCloudOrange
+import com.kuberbassi.savewave.ui.theme.SpaceGrotesk
 import com.kuberbassi.savewave.ui.theme.SpotifyGreen
 import com.kuberbassi.savewave.ui.theme.TextSecondary
 import com.kuberbassi.savewave.ui.theme.YouTubeRed
@@ -514,12 +519,11 @@ fun BrutalistModal(
 ) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = true),
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.80f))
+                .fillMaxWidth()
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -531,14 +535,16 @@ fun BrutalistModal(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = maxHeight * 0.88f)
                     .clip(ChamferCardShape)
-                    .paperDarkTexture(PanelDark)
-                    .border(2.dp, BrandRed, ChamferCardShape)
+                    .background(PanelDark)
+                    .border(1.dp, BorderStrong, ChamferCardShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {},
                     )
+                    .verticalScroll(rememberScrollState())
                     .padding(22.dp),
             ) {
                 Row(
@@ -551,8 +557,8 @@ fun BrutalistModal(
                         color = BrandRed,
                         fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        letterSpacing = 1.5.sp,
+                        fontSize = 13.sp,
+                        letterSpacing = 0.8.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -563,9 +569,9 @@ fun BrutalistModal(
                 Text(
                     text = message,
                     color = TextSecondary,
-                    fontFamily = JetBrainsMono,
-                    fontSize = 12.sp,
-                    lineHeight = 19.sp,
+                    fontFamily = SpaceGrotesk,
+                    fontSize = 16.sp,
+                    lineHeight = 24.sp,
                 )
 
                 Spacer(Modifier.height(22.dp))
@@ -589,8 +595,8 @@ fun BrutalistModal(
                                 color = Color.White,
                                 fontFamily = JetBrainsMono,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                letterSpacing = 0.8.sp,
+                                fontSize = 12.sp,
+                                letterSpacing = 0.2.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -606,8 +612,8 @@ fun BrutalistModal(
                                 color = Color.White,
                                 fontFamily = JetBrainsMono,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                letterSpacing = 0.8.sp,
+                                fontSize = 12.sp,
+                                letterSpacing = 0.2.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

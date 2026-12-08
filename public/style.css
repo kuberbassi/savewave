@@ -770,6 +770,129 @@ button:disabled {
   animation: spin 0.8s linear infinite;
 }
 
+/* Savewave UI refresh: calm surfaces, readable defaults, and compact content. */
+:root {
+  --brand-red: #e34b36;
+  --panel: #151517;
+  --panel-soft: #1d1d20;
+  --border-light: rgba(255, 255, 255, .14);
+}
+
+html, body { background: #101012; color: #f5f5f5; }
+body { font-size: 16px; line-height: 1.55; }
+body:not(.native-client) { background: #101012; }
+#root { min-height: 100vh; }
+body [class~="text-[7px]"],
+body [class~="text-[8px]"],
+body [class~="text-[9px]"],
+body [class~="text-[10px]"],
+body [class~="text-[11px]"],
+body [class~="text-[7.5px]"],
+body [class~="text-[9.5px]"] { font-size: .75rem !important; line-height: 1.4; }
+
+/* Both the desktop shell and mobile web shell use the same quiet header. */
+body:not(.native-client) #root > div > nav {
+  background: #151517;
+  border-color: rgba(255,255,255,.1);
+  padding-block: .9rem;
+}
+body:not(.native-client) #root > div > nav > div:first-child span { color: #f5f5f5; }
+body:not(.native-client) #root > div > nav > div:nth-child(2) button { color: #d7d7dc; }
+body:not(.native-client) #root > div > nav > div:nth-child(2) button.active-nav { color: #fff; }
+.mobile-tabs { background: #151517; border-color: rgba(255,255,255,.12); }
+.mobile-tabs button {
+  min-height: 50px;
+  color: #c7c7cc;
+  font-size: .82rem;
+  letter-spacing: .035em;
+}
+.mobile-tabs button.is-active { border-bottom-color: var(--brand-red); color: #fff; }
+
+/* The app should lead with the task, with supporting copy kept brief. */
+.app-hero {
+  display: block;
+  max-width: 960px;
+  padding-top: clamp(2rem, 5vw, 4rem);
+  padding-bottom: clamp(1.5rem, 4vw, 3rem);
+}
+.app-hero > div:first-child { max-width: 780px; }
+.app-hero h1 { color: #f7f7f8; font-size: clamp(2.25rem, 6vw, 3.75rem); line-height: 1.08; }
+.app-hero p { color: #c4c4ca; font-size: clamp(1rem, 2vw, 1.15rem); }
+.app-hero .btn-chamfer { min-height: 48px; }
+.app-hero > div:first-child > div button:last-child { color: #fff; border-color: rgba(255,255,255,.4); }
+.rig-scanlines-bg { display: none; }
+.paper-dark-texture { background-color: #151517; background-image: none; }
+.shadow-2xl { box-shadow: 0 16px 48px rgba(0,0,0,.22); }
+.btn-chamfer { clip-path: none; border-radius: 8px; }
+.btn-chamfer:hover { transform: translateY(-1px); }
+
+/* Forms, status, cards and secondary text meet comfortable touch/read sizes. */
+.helper-status { font-size: .8rem; line-height: 1.45; letter-spacing: .02em; border-radius: 8px; }
+.media-url-input { min-height: 54px; border-radius: 8px; font: 400 1rem/1.4 var(--font-sans); padding-inline: 1rem; }
+.media-url-input::placeholder { color: #a0a0a8; }
+.platform-grid { grid-auto-columns: minmax(138px, 42vw); }
+.platform-card { border-radius: 8px; }
+.media-preview-card, .privacy-card, .history-list > div { border-radius: 10px; }
+.history-list h4 { font-size: .98rem; }
+.history-list span { font-size: .82rem; line-height: 1.45; }
+.privacy-card p { font-size: .95rem; }
+
+/* Dialogs stay within the viewport and keep actions readable and predictable. */
+.fixed.inset-0[role="presentation"] {
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  background: rgba(0,0,0,.72);
+  backdrop-filter: blur(8px);
+}
+.fixed.inset-0[role="presentation"] > [role="alertdialog"] {
+  width: min(100%, 32rem);
+  max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  padding: clamp(1.25rem, 4vw, 2rem);
+  border: 1px solid rgba(255,255,255,.14);
+  border-top: 3px solid var(--brand-red);
+  border-radius: 14px;
+  background: #19191c;
+  box-shadow: 0 24px 80px rgba(0,0,0,.5);
+  clip-path: none;
+}
+.fixed.inset-0[role="presentation"] #notice-title { font-size: .82rem; letter-spacing: .08em; }
+.fixed.inset-0[role="presentation"] p { font: 400 1rem/1.6 var(--font-sans); color: #e1e1e5; overflow-wrap: anywhere; }
+.modal-actions { gap: .65rem; }
+.modal-actions button { min-height: 48px; border-radius: 8px; font: 600 .88rem/1.35 var(--font-sans); letter-spacing: .015em; padding: .8rem 1rem; clip-path: none; }
+.modal-actions button:last-child { grid-column: 1 / -1; }
+
+/* Public landing page: matching app surfaces and a single clear download focus. */
+.landing-page { background: #101012; }
+.landing-page nav { background: #151517; border-color: rgba(255,255,255,.1); }
+.landing-page nav span { color: #f5f5f5; }
+.landing-page nav a:not(.btn-chamfer) { color: #ddd; }
+.landing-page main > section:first-child { padding-top: clamp(2.5rem, 8vw, 6rem); }
+.landing-page main > section:first-child > div:first-child h1 { font-size: clamp(2.8rem, 6vw, 4.5rem); line-height: 1.06; color: #f5f5f5; }
+.landing-page main > section:first-child > div:first-child p { color: #c8c8ce; font-size: clamp(1.05rem, 2vw, 1.2rem); }
+.landing-page main > section:first-child > div:first-child .inline-flex { color: #f2a093; background: rgba(227,75,54,.12); }
+.landing-downloads { width: 100%; }
+.landing-download { min-height: 5rem; border-radius: 9px; font-size: .9rem; letter-spacing: .035em; }
+.landing-download small { font-size: .78rem; }
+.landing-download.is-primary { background: var(--brand-red); border-color: var(--brand-red); }
+.landing-download:not(.is-primary) { background: #1b1b1f; color: #f5f5f5; border-color: rgba(255,255,255,.2); }
+.platform-card strong { font-size: .88rem; }
+.platform-card small { font-size: .76rem; }
+.privacy-card h3 { font-size: .9rem; letter-spacing: .04em; }
+.privacy-card p { font-size: .98rem; line-height: 1.6; }
+
+@media (max-width: 640px) {
+  .native-client .app-hero { padding: 1.75rem 1.1rem 1.25rem; }
+  .native-client main, .native-client footer { contain-intrinsic-size: 500px; }
+  .fixed.inset-0[role="presentation"] { align-items: flex-end; padding: 1rem .75rem max(.75rem, env(safe-area-inset-bottom)); }
+  .fixed.inset-0[role="presentation"] > [role="alertdialog"] { border-radius: 16px; max-height: calc(100dvh - 1.5rem - env(safe-area-inset-bottom)); }
+  .modal-actions { grid-template-columns: 1fr; }
+  .modal-actions > :last-child { grid-column: auto; }
+  .landing-downloads { grid-template-columns: 1fr; }
+  .landing-page main > section:first-child { padding: 2.5rem 1.1rem 2rem; }
+  .privacy-grid { grid-template-columns: 1fr; }
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
