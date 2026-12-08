@@ -48,7 +48,7 @@ const LandingPage = () => {
     changelogUrl: RELEASE_PAGE
   });
   React.useEffect(() => {
-    fetch('/client-version.json', {
+    fetch('client-version.json', {
       cache: 'no-store'
     }).then(r => r.ok ? r.json() : Promise.reject()).then(data => {
       const safe = url => typeof url === 'string' && url.startsWith('https://github.com/') ? url : RELEASE_PAGE;
@@ -198,7 +198,9 @@ const LandingPage = () => {
     name: "android-logo"
   }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Download for Android"), /*#__PURE__*/React.createElement("small", null, "Android 10+")), /*#__PURE__*/React.createElement(Icon, {
     name: "arrow-up-right"
-  })))))), /*#__PURE__*/React.createElement("footer", {
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "sw-version"
+  }, "v", release.version)))), /*#__PURE__*/React.createElement("footer", {
     className: "sw-footer"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sw-copyright"
