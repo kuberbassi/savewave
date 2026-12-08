@@ -18,10 +18,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         runCatching {
             enableEdgeToEdge(
-                statusBarStyle = SystemBarStyle.light(
-                    Color.parseColor("#E03D27"),
-                    Color.parseColor("#E03D27"),
-                ),
+                statusBarStyle = SystemBarStyle.dark(Color.parseColor("#171413")),
                 navigationBarStyle = SystemBarStyle.dark(
                     Color.parseColor("#08080A"),
                 ),

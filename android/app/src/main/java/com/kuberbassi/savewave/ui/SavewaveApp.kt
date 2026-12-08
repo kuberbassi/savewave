@@ -1354,7 +1354,7 @@ private fun PrivacyPage(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text("Updates", color = Color.White, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text("Savewave v$APP_VERSION  ?  yt-dlp ${engineState.version}", color = TextMuted, fontFamily = SpaceGrotesk, fontSize = 14.sp)
+                    Text("Savewave v$APP_VERSION  /  yt-dlp ${engineState.version}", color = TextMuted, fontFamily = SpaceGrotesk, fontSize = 14.sp)
                     RigButton(
                         onClick = onCheckUpdates, enabled = !updatingEngine && canUpdate,
                         variant = RigButtonVariant.RED, height = 48.dp, modifier = Modifier.fillMaxWidth(),
