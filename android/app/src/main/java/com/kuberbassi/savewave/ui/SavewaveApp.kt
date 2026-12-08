@@ -121,7 +121,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-private const val APP_VERSION = "2.0.3"
+private const val APP_VERSION = "2.0.4"
 private const val HISTORY_PAGE_SIZE = 8
 
 private enum class AppTab(val label: String) {

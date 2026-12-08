@@ -8,7 +8,7 @@
     { name: 'DIRECT', label: 'Direct Media', capability: 'MEDIA FILES', title: 'Direct public video, audio, and image links' }
   ];
   window.SavewaveConfig = Object.freeze({
-    version: '2.0.3',
+    version: '2.0.4',
     websiteUrl: 'https://savewave.kuberbassi.com/',
     repositoryUrl: 'https://github.com/kuberbassi/savewave',
     releasesUrl: 'https://github.com/kuberbassi/savewave/releases',

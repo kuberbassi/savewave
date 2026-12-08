@@ -1,1 +1,1 @@
-A UI and UX upgrade for Windows and Android, with smoother transitions and improved yt-dlp update controls.
+A UI and UX upgrade for Windows and Android, with a clearer link field and simpler update controls.
