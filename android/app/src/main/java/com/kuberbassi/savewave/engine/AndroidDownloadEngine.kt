@@ -11,6 +11,8 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
@@ -22,7 +24,11 @@ data class EngineInitState(
     val error: String? = null,
 )
 
+internal fun ytdlpCheckDue(lastCheck: Long, now: Long, force: Boolean): Boolean =
+    force || lastCheck <= 0L || now < lastCheck || now - lastCheck >= 86_400_000L
+
 class AndroidDownloadEngine(private val context: Context) {
+    private val updateMutex = Mutex()
     @Volatile
     private var activeProcessId: String? = null
 
@@ -32,16 +38,6 @@ class AndroidDownloadEngine(private val context: Context) {
         try {
             YoutubeDL.getInstance().init(context.applicationContext)
             runCatching { FFmpeg.getInstance().init(context.applicationContext) }
-            // Silently auto-update yt-dlp at most once every 24h without blocking startup
-            val prefs = context.getSharedPreferences("savewave_engine", Context.MODE_PRIVATE)
-            val lastCheck = prefs.getLong("last_ytdlp_update_ms", 0L)
-            val now = System.currentTimeMillis()
-            if (now - lastCheck > 86_400_000L) {
-                prefs.edit().putLong("last_ytdlp_update_ms", now).apply()
-                Thread {
-                    runCatching { YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext) }
-                }.start()
-            }
             val ver = runCatching {
                 YoutubeDL.getInstance().version(context.applicationContext) ?: "bundled"
             }.getOrDefault("bundled")
@@ -55,9 +51,29 @@ class AndroidDownloadEngine(private val context: Context) {
         }
     }
 
-    suspend fun updateEngineBinary(): String = withContext(Dispatchers.IO) {
-        val status = YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext)
-        status?.name ?: "ALREADY_UP_TO_DATE"
+    suspend fun currentVersion(): String = withContext(Dispatchers.IO) {
+        runCatching { YoutubeDL.getInstance().version(context.applicationContext) ?: "bundled" }.getOrDefault("bundled")
+    }
+
+    suspend fun updateEngineBinary(force: Boolean = true): String = withContext(Dispatchers.IO) {
+        updateMutex.withLock {
+            val prefs = context.getSharedPreferences("savewave_engine", Context.MODE_PRIVATE)
+            val lastCheck = prefs.getLong("last_ytdlp_update_ms", 0L)
+            if (!ytdlpCheckDue(lastCheck, System.currentTimeMillis(), force)) return@withLock "CHECKED_RECENTLY"
+            prefs.edit().remove("last_ytdlp_update_ms").apply()
+            val status = try {
+                YoutubeDL.getInstance().updateYoutubeDL(context.applicationContext)
+                    ?: throw IllegalStateException("yt-dlp did not return an update status.")
+            } catch (error: Exception) {
+                // The library can restore its bundled binary after an install failure while
+                // retaining the previous version tag. Clear it so the next check repairs it.
+                context.getSharedPreferences("youtubedl-android", Context.MODE_PRIVATE).edit()
+                    .remove("dlpVersion").remove("dlpVersionName").apply()
+                throw error
+            }
+            prefs.edit().putLong("last_ytdlp_update_ms", System.currentTimeMillis()).apply()
+            status.name
+        }
     }
 
     suspend fun resolveMedia(rawUrl: String, mode: String): Result<ResolvedMedia> =
@@ -111,7 +127,7 @@ class AndroidDownloadEngine(private val context: Context) {
                         addOption("--cookies", instagramCookieFile().absolutePath)
                     }
                 }
-                val resp = YoutubeDL.getInstance().execute(req)
+                val resp = updateMutex.withLock { YoutubeDL.getInstance().execute(req) }
                 val info = JSONObject(resp.out)
                 val title = info.optString("title", "Untitled media").trim()
                 val creator = info.optString("uploader")
@@ -224,12 +240,17 @@ class AndroidDownloadEngine(private val context: Context) {
                 }
             }
 
-            YoutubeDL.getInstance().execute(req, jobId) { progress, etaInSeconds, _ ->
-                if (progress >= 0f) {
-                    onProgress(progress.coerceIn(0f, 100f))
+            updateMutex.withLock {
+                if (activeProcessId != jobId) {
+                    return@withContext Result.failure(IllegalStateException("CANCELLED:Download cancelled."))
                 }
-                if (etaInSeconds > 0L) {
-                    onEta(etaInSeconds)
+                YoutubeDL.getInstance().execute(req, jobId) { progress, etaInSeconds, _ ->
+                    if (progress >= 0f) {
+                        onProgress(progress.coerceIn(0f, 100f))
+                    }
+                    if (etaInSeconds > 0L) {
+                        onEta(etaInSeconds)
+                    }
                 }
             }
 

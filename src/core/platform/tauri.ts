@@ -57,6 +57,9 @@ export class TauriMediaEngine implements MediaEngine {
   async getEngineStatus() {
     return parseEngineStatus(await invokeTauri('get_engine_status'));
   }
+  async updateYtDlp(): Promise<string> {
+    return invokeTauri<string>('update_ytdlp');
+  }
   async getReleaseInfo() {
     return parseReleaseInfo(await invokeTauri('get_release_info'));
   }

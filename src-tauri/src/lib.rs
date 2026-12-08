@@ -18,13 +18,17 @@ pub fn run() {
         .manage(state)
         .setup(|_app| {
             tauri::async_runtime::spawn(async {
-                sidecar::auto_update_ytdlp_background().await;
+                loop {
+                    sidecar::auto_update_ytdlp_background().await;
+                    tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+                }
             });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_capabilities,
             commands::get_engine_status,
+            commands::update_ytdlp,
             commands::get_release_info,
             commands::resolve_media,
             commands::download_media,

@@ -3,6 +3,7 @@ export interface MediaEngine {
   getPlatform(): PlatformType;
   getCapabilities(): Promise<PlatformCapabilities>;
   getEngineStatus(): Promise<EngineStatus>;
+  updateYtDlp?(): Promise<string>;
   getReleaseInfo(): Promise<ReleaseInfo | null>;
   resolveMedia(url: string, mode?: MediaMode): Promise<ResolvedMedia>;
   downloadMedia(request: DownloadRequest): Promise<DownloadJob>;

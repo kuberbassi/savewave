@@ -15,7 +15,8 @@ use std::process::Stdio;
 use std::sync::{Arc, OnceLock};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
+use std::time::Duration;
 
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
@@ -93,34 +94,97 @@ fn resolve_bundled_binary(name: &str) -> PathBuf {
 
 /// Keeps yt-dlp updated automatically in the background (at most once every 24h)
 /// inside a user-writable folder so updates never require reinstalling Savewave.
-pub async fn auto_update_ytdlp_background() {
+static YTDLP_UPDATE_LOCK: Mutex<()> = Mutex::const_new(());
+
+fn ytdlp_check_due(force: bool, elapsed: Option<Duration>) -> bool {
+    force
+        || elapsed
+            .map(|age| age >= Duration::from_secs(86_400))
+            .unwrap_or(true)
+}
+
+pub async fn update_ytdlp(force: bool) -> Result<String, String> {
+    let _guard = YTDLP_UPDATE_LOCK.lock().await;
     let managed = managed_ytdlp_path();
-    let Some(bin_dir) = managed.parent() else {
-        return;
-    };
+    let bin_dir = managed
+        .parent()
+        .ok_or("Could not locate the yt-dlp folder.")?;
     let stamp = bin_dir.join(".last-ytdlp-update");
-    if let Ok(meta) = tokio::fs::metadata(&stamp).await {
-        if let Ok(modified) = meta.modified() {
-            if modified
-                .elapsed()
-                .map(|d| d.as_secs() < 86_400)
-                .unwrap_or(false)
-            {
-                return;
-            }
-        }
+    let elapsed = tokio::fs::metadata(&stamp)
+        .await
+        .ok()
+        .and_then(|meta| meta.modified().ok())
+        .and_then(|modified| modified.elapsed().ok());
+    if !ytdlp_check_due(force, elapsed) {
+        return Ok("Already checked recently.".to_string());
     }
 
-    let _ = tokio::fs::create_dir_all(bin_dir).await;
+    tokio::fs::create_dir_all(bin_dir)
+        .await
+        .map_err(|e| e.to_string())?;
     if !managed.exists() {
         let bundled = resolve_bundled_binary("yt-dlp");
         if bundled.exists() {
-            let _ = tokio::fs::copy(&bundled, &managed).await;
+            // Do not expose a partially copied executable to concurrent downloads.
+            let temp = bin_dir.join(format!(".yt-dlp-{}.tmp", uuid::Uuid::new_v4()));
+            let copy_result = async {
+                tokio::fs::copy(&bundled, &temp).await?;
+                tokio::fs::rename(&temp, &managed).await
+            }
+            .await;
+            if let Err(error) = copy_result {
+                let _ = tokio::fs::remove_file(&temp).await;
+                // Another Savewave process may have initialized the same executable.
+                if !managed.exists() {
+                    return Err(error.to_string());
+                }
+            }
         }
     }
-    if managed.exists() {
-        let _ = new_command(&managed).arg("-U").output().await;
-        let _ = tokio::fs::write(&stamp, "ok").await;
+    if !managed.exists() {
+        return Err("The bundled yt-dlp executable was not found.".to_string());
+    }
+    // Only a completed check should suppress a later automatic retry.
+    let _ = tokio::fs::remove_file(&stamp).await;
+    let mut command = new_command(&managed);
+    command.arg("-U").kill_on_drop(true);
+    let output = tokio::time::timeout(Duration::from_secs(120), command.output())
+        .await
+        .map_err(|_| "The update check timed out.".to_string())?
+        .map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        let error = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if error.is_empty() {
+            "yt-dlp could not be updated.".to_string()
+        } else {
+            error
+        });
+    }
+    tokio::fs::write(&stamp, "ok")
+        .await
+        .map_err(|e| e.to_string())?;
+    let message = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    Ok(if message.is_empty() {
+        "Update check complete.".to_string()
+    } else {
+        message
+    })
+}
+
+pub async fn auto_update_ytdlp_background() {
+    let _ = update_ytdlp(false).await;
+}
+
+#[cfg(test)]
+mod update_schedule_tests {
+    use super::{ytdlp_check_due, Duration};
+
+    #[test]
+    fn checks_when_forced_missing_or_expired() {
+        assert!(ytdlp_check_due(false, None));
+        assert!(ytdlp_check_due(true, Some(Duration::from_secs(1))));
+        assert!(!ytdlp_check_due(false, Some(Duration::from_secs(86_399))));
+        assert!(ytdlp_check_due(false, Some(Duration::from_secs(86_400))));
     }
 }
 

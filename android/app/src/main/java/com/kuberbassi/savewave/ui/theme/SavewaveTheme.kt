@@ -1,6 +1,5 @@
 package com.kuberbassi.savewave.ui.theme
 
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -16,12 +15,12 @@ import androidx.compose.ui.unit.sp
 import com.kuberbassi.savewave.R
 
 // Exact Savewave / RIG design tokens from public/theme.css & public/style.css
-val BrandRed = Color(0xFFE03D27)
+val BrandRed = Color(0xFFE65439)
 val BrandRedDark = Color(0xFFB82A17)
-val PanelDark = Color(0xFF0D0D0E)
-val PanelSoft = Color(0xFF161618)
-val PanelCard = Color(0xFF111113)
-val FooterDark = Color(0xFF08080A)
+val PanelDark = Color(0xFF171413)
+val PanelSoft = Color(0xFF292320)
+val PanelCard = Color(0xFF211C1A)
+val FooterDark = Color(0xFF171413)
 val InkBlack = Color(0xFF0D0D0E)
 val ButtonMuted = Color(0xFF202024)
 
@@ -33,7 +32,7 @@ val BorderOnRed = Color(0x33000000)    // rgba(0, 0, 0, 0.20)
 val TextPrimary = Color(0xFFFFFFFF)
 val TextSecondary = Color(0xFFD4D4D8)  // zinc-300
 val TextMuted = Color(0xFFA1A1AA)      // zinc-400
-val TextDim = Color(0xFF71717A)        // zinc-500
+val TextDim = Color(0xFFACA099)
 val EmeraldReady = Color(0xFF34D399)   // emerald-400
 
 // Official platform accent colors from public/style.css & public/app.jsx
@@ -45,10 +44,10 @@ val DirectSilver = Color(0xFFD4D4D8)
 val FacebookBlue = Color(0xFF2585F5)
 
 // Signature RIG geometry
-val ChamferButtonShape = CutCornerShape(topStart = 10.dp, bottomEnd = 10.dp)
-val ChamferCardShape = CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp)
+val ChamferButtonShape = RoundedCornerShape(12.dp)
+val ChamferCardShape = RoundedCornerShape(18.dp)
 val SquircleShape = RoundedCornerShape(percent = 24)
-val SharpShape = RoundedCornerShape(0.dp)
+val SharpShape = RoundedCornerShape(18.dp)
 
 val SpaceGrotesk = FontFamily(
     Font(R.font.space_grotesk_regular, FontWeight.Normal),

@@ -143,6 +143,7 @@ jobs:
     needs: [windows, android]
     if: startsWith(github.ref, 'refs/tags/')
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: release-artifacts
@@ -152,5 +153,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: Savewave ${{ github.ref_name }}
-          generate_release_notes: true
+          body_path: RELEASE_NOTES.md
           files: release-artifacts/*

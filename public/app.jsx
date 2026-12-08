@@ -7,11 +7,29 @@ const { releasesUrl: APP_INSTALL_URL } = window.SavewaveConfig;
 
 // Custom Brutalist Dialogue Modal Component
 const BrutalistModal = ({ isOpen, title, message, onClose, primaryAction, secondaryAction }) => {
+  const dialogRef = useRef(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousFocus = document.activeElement;
+    const dialog = dialogRef.current;
+    dialog?.querySelector('button')?.focus();
+    const trapFocus = (event) => {
+      if (event.key !== 'Tab') return;
+      const buttons = [...dialog.querySelectorAll('button:not(:disabled)')];
+      if (!buttons.length) return;
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    dialog?.addEventListener('keydown', trapFocus);
+    return () => { dialog?.removeEventListener('keydown', trapFocus); previousFocus?.focus?.(); };
+  }, [isOpen]);
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm" role="presentation">
-      <div className="paper-dark-texture border-2 border-[#e03d27] p-6 max-w-md w-full shadow-2xl btn-chamfer animate-in fade-in zoom-in-95 duration-200" role="alertdialog" aria-modal="true" aria-labelledby="notice-title">
+      <div ref={dialogRef} className="paper-dark-texture border-2 border-[#e03d27] p-6 max-w-md w-full shadow-2xl btn-chamfer animate-in fade-in zoom-in-95 duration-200" role="alertdialog" aria-modal="true" aria-labelledby="notice-title" aria-describedby="notice-message">
         <div className="flex items-center gap-2 mb-3">
           <span className="w-2.5 h-2.5 bg-[#e03d27] rounded-full animate-pulse"></span>
           <span id="notice-title" className="font-mono text-xs uppercase tracking-widest text-[#e03d27] font-bold">
@@ -19,7 +37,7 @@ const BrutalistModal = ({ isOpen, title, message, onClose, primaryAction, second
           </span>
         </div>
 
-        <p className="font-mono text-xs text-zinc-200 leading-relaxed mb-6">
+        <p id="notice-message" className="font-mono text-xs text-zinc-200 leading-relaxed mb-6">
           {message}
         </p>
 
@@ -27,7 +45,7 @@ const BrutalistModal = ({ isOpen, title, message, onClose, primaryAction, second
           {primaryAction && <button onClick={primaryAction.onClick} className="btn-chamfer font-mono text-xs uppercase font-bold bg-[#e03d27] text-white hover:bg-[#b82a17] py-3 px-4 border border-white/20 transition-all cursor-pointer">{primaryAction.label}</button>}
           {secondaryAction && <button onClick={secondaryAction.onClick} className="btn-chamfer font-mono text-xs uppercase font-bold bg-transparent text-white hover:bg-white/10 py-3 px-4 border border-white/30 transition-all cursor-pointer">{secondaryAction.label}</button>}
           <button onClick={onClose} className="btn-chamfer font-mono text-xs uppercase font-bold bg-[#202024] text-white hover:bg-[#2c2c31] py-3 px-4 border border-white/20 transition-all cursor-pointer">
-            {primaryAction ? 'LATER' : 'ACKNOWLEDGE'}
+            {primaryAction ? 'LATER' : 'OK'}
           </button>
         </div>
       </div>
@@ -171,6 +189,7 @@ const SavewaveApp = () => {
   const [visibleHistoryCount, setVisibleHistoryCount] = useState(HISTORY_PAGE_SIZE);
   const engineRef = useRef(window.SavewaveCore.createMediaEngine());
   const [engineStatus, setEngineStatus] = useState({ state: 'checking', platform: engineRef.current.getPlatform(), version: null });
+  const [updatingYtDlp, setUpdatingYtDlp] = useState(false);
   const activeJobRef = useRef(null);
   const lastEngineCheckRef = useRef(0);
   const engineRetryCountRef = useRef(0);
@@ -267,8 +286,10 @@ const SavewaveApp = () => {
   const navigateToTab = (tabName) => {
     setActiveTab(tabName);
     if (tabName === 'history') setVisibleHistoryCount(HISTORY_PAGE_SIZE);
+    if (tabName === 'privacy') checkEngine(true);
     if (mainContentRef.current) {
-      mainContentRef.current.scrollIntoView({ behavior: 'smooth' });
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      mainContentRef.current.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
     }
   };
 
@@ -383,7 +404,7 @@ const SavewaveApp = () => {
     if (e) e.preventDefault();
     const requestedUrl = url.trim();
     const requestedMode = mode;
-    if (!requestedUrl || loading) return;
+    if (!requestedUrl || loading || updatingYtDlp) return;
     if (window.SavewaveCore.isUnavailableSource(window.SavewaveCore.detectSource(requestedUrl), requestedUrl)) {
       showAlert('This source is not currently supported by Savewave.', 'SOURCE UNAVAILABLE');
       return;
@@ -484,7 +505,7 @@ const SavewaveApp = () => {
 
   // Download trigger
   const startNativeDownload = async () => {
-    if (!mediaInfo || !resolvedInput || mediaInfo.selectionRequired || downloading) return;
+    if (!mediaInfo || !resolvedInput || mediaInfo.selectionRequired || downloading || updatingYtDlp) return;
     if (resolvedInput.url !== url.trim() || resolvedInput.mode !== mode) {
       setMediaInfo(null);
       setResolvedInput(null);
@@ -569,7 +590,7 @@ const SavewaveApp = () => {
         return;
       }
       const message = error.name === 'AbortError'
-        ? 'Download preparation took too long. Please retry.'
+        ? 'Download cancelled.'
         : (error.message && error.message !== error.code ? error.message : normalized.message);
       showAlert(message, 'DOWNLOAD ERROR');
     } finally {
@@ -626,28 +647,20 @@ const SavewaveApp = () => {
       </div>
 
       {/* HERO SECTION */}
-      <div className="app-hero relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-9 md:pt-12 pb-10 md:pb-12 w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+      {activeTab === 'downloader' && <div className="app-hero relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-9 md:pt-12 pb-10 md:pb-12 w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
 
         {/* Hero Left Content */}
         <div className="lg:col-span-6 flex flex-col justify-center">
           <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-black leading-tight mb-5 md:mb-6">
-            Save media, simply.
+            Keep the <em>good stuff.</em>
           </h1>
           <p className="text-base sm:text-lg md:text-xl font-normal text-black/90 max-w-xl leading-relaxed mb-7 md:mb-8">
-            Paste a supported link, preview it, and save it to this device.
+            Paste a link. Preview it. Save it to your device.
           </p>
 
-          <div className="flex flex-wrap items-center gap-4">
-            <RigButton variant="primary" className="text-sm py-4 px-8" onClick={() => navigateToTab('downloader')}>
-              START DOWNLOADING
-            </RigButton>
-            <RigButton variant="outline" className="text-sm py-4 px-8 border-black/40 text-black hover:bg-black/10" onClick={() => navigateToTab('history')}>
-              LOCAL HISTORY
-            </RigButton>
-          </div>
         </div>
 
-      </div>
+      </div>}
 
       {/* MAIN APP TABS / ACTUAL FUNCTIONAL TOOL */}
       <main ref={mainContentRef} className="relative z-10 paper-dark-texture border-t border-white/10 pt-8 md:pt-12 pb-16 md:pb-24 px-3 sm:px-6 md:px-12 flex-1 scroll-mt-12">
@@ -658,16 +671,16 @@ const SavewaveApp = () => {
             <RigCard>
               <div className="flex justify-between items-center mb-4">
                 <span className="font-mono text-xs uppercase tracking-widest text-zinc-400 font-semibold">
-                  UNIVERSAL MEDIA RESOLVER
+                  MEDIA LINK
                 </span>
                 <span className="font-mono text-xs text-[#e03d27] font-bold">
-                  {platformInfo ? platformInfo.name : 'PASTE MEDIA LINK'}
+                  {platformInfo ? platformInfo.name : ''}
                 </span>
               </div>
 
               <div className={`helper-status helper-${engineStatus.state}`} role="status" aria-live="polite">
                 <div>
-                  <span>{engineStatus.platform === 'web' ? 'WEB CAPABILITY' : 'LOCAL RUST ENGINE'}</span>
+                  <span>{engineStatus.platform === 'web' ? 'WEB CAPABILITY' : 'ENGINE'}</span>
                   <strong>
                     {engineStatus.state === 'ready'
                       ? (engineStatus.platform === 'web' ? 'LIMITED' : 'CONNECTED')
@@ -731,7 +744,7 @@ const SavewaveApp = () => {
                     </div>
                   </div>
 
-                  <RigButton variant="red" type="submit" disabled={loading || engineStatus.state !== 'ready' || platformInfo?.isUnavailable} className="py-4 px-8 shrink-0">
+                  <RigButton variant="red" type="submit" disabled={loading || updatingYtDlp || engineStatus.state !== 'ready' || platformInfo?.isUnavailable} className="py-4 px-8 shrink-0">
                     {loading ? <div className="rig-spinner"></div> : 'RESOLVE'}
                   </RigButton>
                 </div>
@@ -802,7 +815,7 @@ const SavewaveApp = () => {
                     </div>
 
                     <div className="media-preview-action w-full md:w-auto shrink-0">
-                      <RigButton variant="red" disabled={downloading} className="w-full md:w-auto py-4 px-8 text-xs" onClick={startNativeDownload}>
+                      <RigButton variant="red" disabled={downloading || updatingYtDlp} className="w-full md:w-auto py-4 px-8 text-xs" onClick={startNativeDownload}>
                         {downloading ? `SAVING ${Math.round(downloadProgress)}%` : 'SAVE'}
                       </RigButton>
                       {downloading && (
@@ -888,8 +901,8 @@ const SavewaveApp = () => {
                 </div>
 
                 <div className="privacy-card">
-                  <h3 className="text-sm font-bold text-white mb-1">Public Media Only</h3>
-                  <p className="text-zinc-400">Private, login-gated, cookie-only, paid, and DRM-protected media is rejected.</p>
+                  <h3 className="text-sm font-bold text-white mb-1">Supported Media</h3>
+                  <p className="text-zinc-400">Availability depends on the source. Some Instagram Reels may require sign-in.</p>
                 </div>
 
                 <div className="privacy-card">
@@ -898,6 +911,19 @@ const SavewaveApp = () => {
                 </div>
               </div>
 
+              {engineStatus.platform === 'desktop' && <div className="app-maintenance mt-6">
+                <div><h3>yt-dlp</h3><p>Checks for updates while Savewave is open, up to once a day.</p><span>Current version: {engineStatus.engineVersion || 'Unavailable'}</span></div>
+                <RigButton variant="red" disabled={updatingYtDlp || loading || downloading || engineStatus.state !== 'ready'} onClick={async () => {
+                  setUpdatingYtDlp(true);
+                  try {
+                    const message = await engineRef.current.updateYtDlp();
+                    await checkEngine(true);
+                    showAlert(message, 'YT-DLP UPDATE');
+                  } catch (error) {
+                    showAlert(error?.message || String(error) || 'Could not update yt-dlp. Please try again.', 'UPDATE FAILED');
+                  } finally { setUpdatingYtDlp(false); }
+                }}>{updatingYtDlp ? 'CHECKING' : 'UPDATE YT-DLP'}</RigButton>
+              </div>}
               <div className="mt-6 pt-6 border-t border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 font-mono text-xs">
                 <div className="text-zinc-400">
                   <div>RUST CORE <span className="text-white font-bold">v{appVersion}</span>{engineStatus.engineVersion ? <> • YT-DLP <span className="text-emerald-400 font-bold">{engineStatus.engineVersion}</span></> : null}</div>
@@ -906,6 +932,7 @@ const SavewaveApp = () => {
                 <RigButton variant="outline" className="py-2.5 px-5 text-[11px] shrink-0" onClick={async () => {
                   try {
                     const release = await engineRef.current.getReleaseInfo();
+                    if (!release) throw new Error('Release information unavailable');
                     if (release?.updateAvailable) {
                       setModalConfig({
                         isOpen: true,
@@ -936,10 +963,10 @@ const SavewaveApp = () => {
       <footer className="relative z-10 bg-[#08080a] border-t border-white/10 px-6 md:px-12 py-10">
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6 font-mono text-xs text-zinc-400">
 
-          <div className="flex items-center gap-3">
+          <button type="button" className="app-footer-brand flex items-center gap-3" onClick={() => window.SavewaveCore.openExternal('https://savewave.kuberbassi.com/')} aria-label="Open Savewave website">
             <img src="savewave-dark.png" className="w-6 h-6 squircle-logo" alt="Savewave Logo" />
             <span className="font-bold text-white tracking-widest text-sm">SAVEWAVE <span className="text-zinc-500 font-normal">v{appVersion}</span></span>
-          </div>
+          </button>
 
           <div className="flex items-center gap-6 text-[11px] text-zinc-400">
             <button onClick={() => navigateToTab('downloader')} className="nav-link-item hover:text-white transition-colors">DOWNLOADER</button>

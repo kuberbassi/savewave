@@ -6,11 +6,15 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -63,6 +67,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -106,6 +115,8 @@ import com.kuberbassi.savewave.ui.theme.TextDim
 import com.kuberbassi.savewave.ui.theme.TextMuted
 import com.kuberbassi.savewave.ui.theme.TextSecondary
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -113,7 +124,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-private const val APP_VERSION = "2.0.2"
+private const val APP_VERSION = "2.0.3"
 private const val HISTORY_PAGE_SIZE = 8
 
 private enum class AppTab(val label: String) {
@@ -163,6 +174,8 @@ fun SavewaveApp(sharedUrl: String? = null) {
     var visibleHistoryCount by remember { mutableIntStateOf(HISTORY_PAGE_SIZE) }
     var notice by remember { mutableStateOf<NoticeModal?>(null) }
     var showInstagramLogin by remember { mutableStateOf(false) }
+    var updatingEngine by remember { mutableStateOf(false) }
+    var autoUpdatingEngine by remember { mutableStateOf(false) }
     var pendingRetryAfterAuth by remember { mutableStateOf(false) }
 
     fun openExternal(url: String) {
@@ -196,6 +209,20 @@ fun SavewaveApp(sharedUrl: String? = null) {
 
     LaunchedEffect(Unit) {
         engineState = engine.initialize()
+        if (engineState.ready) {
+            scope.launch {
+                while (isActive) {
+                    autoUpdatingEngine = true
+                    try {
+                        val checked = runCatching { engine.updateEngineBinary(force = false) }
+                        engineState = engineState.copy(version = if (checked.isSuccess) engine.currentVersion() else "unknown")
+                    } finally {
+                        autoUpdatingEngine = false
+                    }
+                    delay(3_600_000L)
+                }
+            }
+        }
         val release = withContext(Dispatchers.IO) {
             runCatching { SavewaveRustBridge.fetchReleaseInfo() }.getOrNull()
         }
@@ -219,7 +246,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
 
     fun triggerResolve() {
         val target = urlInput.trim()
-        if (target.isEmpty() || resolving) return
+        if (target.isEmpty() || resolving || updatingEngine || autoUpdatingEngine) return
         if (detection?.unavailable == true) {
             notice = NoticeModal(
                 title = "SOURCE UNAVAILABLE",
@@ -302,7 +329,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
 
     fun triggerDownload() {
         val media = resolvedMedia ?: return
-        if (downloading) return
+        if (downloading || updatingEngine || autoUpdatingEngine) return
         scope.launch {
             downloading = true
             downloadProgress = 8f
@@ -455,6 +482,16 @@ fun SavewaveApp(sharedUrl: String? = null) {
         ) {
             AppTab.entries.forEach { tab ->
                 val selected = activeTab == tab
+                val tabColor by animateColorAsState(
+                    targetValue = if (selected) Color.White else TextMuted,
+                    animationSpec = tween(220),
+                    label = "tabColor",
+                )
+                val indicatorColor by animateColorAsState(
+                    targetValue = if (selected) BrandRed else BorderSubtle,
+                    animationSpec = tween(220),
+                    label = "tabIndicatorColor",
+                )
                 val label = if (tab == AppTab.HISTORY && history.isNotEmpty()) {
                     "${tab.label} (${history.size})"
                 } else {
@@ -475,7 +512,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
                 ) {
                     Text(
                         text = label,
-                        color = if (selected) Color.White else TextMuted,
+                        color = tabColor,
                         fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
@@ -492,7 +529,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .height(if (selected) 3.dp else 1.dp)
-                            .background(if (selected) BrandRed else BorderSubtle)
+                            .background(indicatorColor)
                     )
                 }
             }
@@ -503,7 +540,8 @@ fun SavewaveApp(sharedUrl: String? = null) {
             targetState = activeTab,
             modifier = Modifier.weight(1f),
             transitionSpec = {
-                fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(140))
+                (fadeIn(animationSpec = tween(240)) + slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 40 }) togetherWith
+                    (fadeOut(animationSpec = tween(160)) + slideOutVertically(tween(180)) { -it / 60 })
             },
             label = "tabTransition",
         ) { tab ->
@@ -519,6 +557,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
                     when (tab) {
                     AppTab.DOWNLOADER -> DownloaderPage(
                         engineState = engineState,
+                        engineUpdating = updatingEngine || autoUpdatingEngine,
                         urlInput = urlInput,
                         detection = detection,
                         mode = mode,
@@ -575,10 +614,16 @@ fun SavewaveApp(sharedUrl: String? = null) {
 
                     AppTab.PRIVACY -> PrivacyPage(
                         engineState = engineState,
+                        updatingEngine = updatingEngine || autoUpdatingEngine,
                         onUpdateYtDlp = {
                             scope.launch {
-                                val result = runCatching { engine.updateEngineBinary() }.getOrDefault("FAILED")
-                                notice = NoticeModal("ENGINE UPDATE", "yt-dlp update status: $result")
+                                if (updatingEngine) return@launch
+                                updatingEngine = true
+                                val result = runCatching { engine.updateEngineBinary() }
+                                engineState = engineState.copy(version = if (result.isSuccess) engine.currentVersion() else "unknown")
+                                updatingEngine = false
+                                notice = if (result.isSuccess) NoticeModal("UPDATE CHECK COMPLETE", "yt-dlp is ready. Current version: ${engineState.version}.")
+                                else NoticeModal("UPDATE FAILED", result.exceptionOrNull()?.message ?: "Could not update yt-dlp. Check your connection and try again.")
                             }
                         },
                         onCheckAppUpdate = {
@@ -586,7 +631,9 @@ fun SavewaveApp(sharedUrl: String? = null) {
                                 val rel = withContext(Dispatchers.IO) {
                                     runCatching { SavewaveRustBridge.fetchReleaseInfo() }.getOrNull()
                                 }
-                                if (rel != null && rel.updateAvailable) {
+                                if (rel == null) {
+                                    notice = NoticeModal("UPDATE CHECK", "Could not check for updates. Check your connection and try again.")
+                                } else if (rel.updateAvailable) {
                                     notice = NoticeModal(
                                         title = "UPDATE ${rel.version} AVAILABLE",
                                         message = rel.summary,
@@ -630,6 +677,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
 @Composable
 private fun DownloaderPage(
     engineState: EngineInitState,
+    engineUpdating: Boolean,
     urlInput: String,
     detection: SourceDetection?,
     mode: String,
@@ -659,7 +707,12 @@ private fun DownloaderPage(
                 .padding(horizontal = 18.dp, vertical = 20.dp),
         ) {
             Text(
-                text = "Save media, simply.",
+                text = buildAnnotatedString {
+                    append("Keep the ")
+                    withStyle(SpanStyle(color = BrandRed, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic)) {
+                        append("good stuff.")
+                    }
+                },
                 color = Color.White,
                 fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.Bold,
@@ -669,7 +722,7 @@ private fun DownloaderPage(
             Spacer(Modifier.height(5.dp))
 
             Text(
-                text = "Paste or share a supported link to get started.",
+                text = "Paste a link. Preview it. Save it to your device.",
                 color = TextMuted,
                 fontFamily = SpaceGrotesk,
                 fontSize = 16.sp,
@@ -688,20 +741,19 @@ private fun DownloaderPage(
             RigCard {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     // Resolver Card Header
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "UNIVERSAL MEDIA RESOLVER",
+                            text = "MEDIA LINK",
                             color = TextMuted,
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp,
                             letterSpacing = 1.2.sp,
                         )
-                        Text(
+                        if (detection != null) Text(
                             text = sourceStatusBadge(detection),
                             color = BrandRed,
                             fontFamily = JetBrainsMono,
@@ -726,7 +778,7 @@ private fun DownloaderPage(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "LOCAL RUST ENGINE",
+                                text = "ENGINE",
                                 color = TextSecondary,
                                 fontFamily = JetBrainsMono,
                                 fontSize = 12.sp,
@@ -734,11 +786,13 @@ private fun DownloaderPage(
                             )
                             Text(
                                 text = when {
+                                    engineUpdating -> "UPDATING"
                                     engineState.ready -> "CONNECTED"
                                     engineState.initializing -> "CHECKING"
                                     else -> "UNAVAILABLE"
                                 },
                                 color = when {
+                                    engineUpdating -> TextMuted
                                     engineState.ready -> EmeraldReady
                                     engineState.initializing -> TextMuted
                                     else -> BrandRed
@@ -776,8 +830,8 @@ private fun DownloaderPage(
                             cursorBrush = SolidColor(BrandRed),
                             textStyle = TextStyle(
                                 color = Color.White,
-                                fontFamily = JetBrainsMono,
-                                fontSize = 13.sp,
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 16.sp,
                             ),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Uri,
@@ -795,8 +849,8 @@ private fun DownloaderPage(
                                         Text(
                                             text = "Paste a supported media link",
                                             color = TextDim,
-                                            fontFamily = JetBrainsMono,
-                                            fontSize = 13.sp,
+                                            fontFamily = SpaceGrotesk,
+                                            fontSize = 16.sp,
                                         )
                                     }
                                     innerTextField()
@@ -813,6 +867,7 @@ private fun DownloaderPage(
                             if (detection != null) {
                                 Row(
                                     modifier = Modifier
+                                        .weight(1f, fill = false)
                                         .background(BrandRed.copy(alpha = 0.16f))
                                         .border(1.dp, BorderRed)
                                         .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -827,11 +882,13 @@ private fun DownloaderPage(
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
                                         letterSpacing = 0.7.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             } else {
                                 Text(
-                                    text = "READY FOR LINK",
+                                    text = "LINK",
                                     color = TextDim,
                                     fontFamily = JetBrainsMono,
                                     fontSize = 12.sp,
@@ -844,7 +901,8 @@ private fun DownloaderPage(
                                     modifier = Modifier
                                         .background(Color.White.copy(alpha = 0.10f))
                                         .clickable { onPasteClick() }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                        .defaultMinSize(minHeight = 44.dp)
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
                                 ) {
                                     Text(
                                         text = "PASTE",
@@ -860,7 +918,8 @@ private fun DownloaderPage(
                                     modifier = Modifier
                                         .background(Color.White.copy(alpha = 0.10f))
                                         .clickable { onClearClick() }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                        .defaultMinSize(minHeight = 44.dp)
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
                                 ) {
                                     Text(
                                         text = "× CLEAR",
@@ -879,7 +938,7 @@ private fun DownloaderPage(
                     RigButton(
                         onClick = onResolveClick,
                         variant = RigButtonVariant.RED,
-                        enabled = !resolving && engineState.ready && urlInput.isNotBlank() && !isUnavailable,
+                        enabled = !resolving && !engineUpdating && engineState.ready && urlInput.isNotBlank() && !isUnavailable,
                         height = 48.dp,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -1115,7 +1174,7 @@ private fun DownloaderPage(
                                         RigButton(
                                             onClick = onDownloadClick,
                                             variant = RigButtonVariant.RED,
-                                            enabled = !downloading,
+                                            enabled = !downloading && !engineUpdating,
                                             height = 46.dp,
                                             modifier = Modifier.fillMaxWidth(),
                                         ) {
@@ -1349,6 +1408,7 @@ private fun HistoryPage(
 @Composable
 private fun PrivacyPage(
     engineState: EngineInitState,
+    updatingEngine: Boolean,
     onUpdateYtDlp: () -> Unit,
     onCheckAppUpdate: () -> Unit,
 ) {
@@ -1370,7 +1430,7 @@ private fun PrivacyPage(
                         letterSpacing = 1.4.sp,
                     )
                     Text(
-                        text = "Your media never touches a server.",
+                        text = "Your downloads stay on your device.",
                         color = Color.White,
                         fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.Bold,
@@ -1384,8 +1444,9 @@ private fun PrivacyPage(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(ChamferCardShape)
                                 .background(PanelDark)
-                                .border(1.dp, BorderSubtle)
+                                .border(1.dp, BorderSubtle, ChamferCardShape)
                                 .padding(15.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -1415,6 +1476,13 @@ private fun PrivacyPage(
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "yt-dlp checks for updates while Savewave is open, up to once a day.",
+                        color = TextMuted,
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1438,12 +1506,13 @@ private fun PrivacyPage(
 
                     RigButton(
                         onClick = onUpdateYtDlp,
+                        enabled = engineState.ready && !updatingEngine,
                         variant = RigButtonVariant.RED,
-                        height = 44.dp,
+                        height = 48.dp,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = "UPDATE LOCAL YT-DLP ENGINE",
+                            text = if (updatingEngine) "CHECKING FOR UPDATES" else "UPDATE YT-DLP",
                             color = Color.White,
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.Bold,
@@ -1491,6 +1560,7 @@ private fun SavewaveFooter(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.clickable { onOpenExternal("https://savewave.kuberbassi.com/") }.padding(8.dp),
         ) {
             Image(
                 painter = painterResource(R.drawable.savewave_logo),

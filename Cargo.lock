@@ -3354,7 +3354,7 @@ dependencies = [
 
 [[package]]
 name = "savewave-android-jni"
-version = "2.0.2"
+version = "2.0.3"
 dependencies = [
  "jni",
  "savewave-core",
@@ -3364,7 +3364,7 @@ dependencies = [
 
 [[package]]
 name = "savewave-core"
-version = "2.0.2"
+version = "2.0.3"
 dependencies = [
  "deunicode",
  "hex",
@@ -3382,7 +3382,7 @@ dependencies = [
 
 [[package]]
 name = "savewave-desktop"
-version = "2.0.2"
+version = "2.0.3"
 dependencies = [
  "dirs 5.0.1",
  "regex",

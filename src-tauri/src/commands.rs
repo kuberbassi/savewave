@@ -26,6 +26,11 @@ pub async fn get_engine_status() -> EngineStatus {
 }
 
 #[tauri::command]
+pub async fn update_ytdlp() -> Result<String, String> {
+    crate::sidecar::update_ytdlp(true).await
+}
+
+#[tauri::command]
 pub async fn get_release_info() -> Option<ReleaseInfo> {
     fetch_release_info(PlatformType::Desktop).await
 }

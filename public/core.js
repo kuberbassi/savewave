@@ -946,6 +946,9 @@ var SavewaveCore = (() => {
     async getEngineStatus() {
       return parseEngineStatus(await invokeTauri("get_engine_status"));
     }
+    async updateYtDlp() {
+      return invokeTauri("update_ytdlp");
+    }
     async getReleaseInfo() {
       return parseReleaseInfo(await invokeTauri("get_release_info"));
     }

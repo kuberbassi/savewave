@@ -7,6 +7,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -77,6 +79,7 @@ import com.kuberbassi.savewave.ui.theme.InkBlack
 import com.kuberbassi.savewave.ui.theme.InstagramPink
 import com.kuberbassi.savewave.ui.theme.JetBrainsMono
 import com.kuberbassi.savewave.ui.theme.PanelDark
+import com.kuberbassi.savewave.ui.theme.PanelCard
 import com.kuberbassi.savewave.ui.theme.SoundCloudOrange
 import com.kuberbassi.savewave.ui.theme.SpaceGrotesk
 import com.kuberbassi.savewave.ui.theme.SpotifyGreen
@@ -131,17 +134,18 @@ fun RigButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) 0.97f else 1f,
-        animationSpec = tween(durationMillis = 100),
+        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
         label = "rigButtonScale",
     )
 
-    val bg = when (variant) {
+    val targetBg = when (variant) {
         RigButtonVariant.PRIMARY -> InkBlack
         RigButtonVariant.RED -> if (pressed) BrandRedDark else BrandRed
         RigButtonVariant.OUTLINE -> Color.Transparent
         RigButtonVariant.OUTLINE_ON_RED -> Color.Transparent
         RigButtonVariant.MUTED -> ButtonMuted
     }
+    val bg by animateColorAsState(targetBg, animationSpec = tween(160), label = "buttonColor")
     val borderColor = when (variant) {
         RigButtonVariant.PRIMARY -> BorderOnRed
         RigButtonVariant.RED -> BorderStrong
@@ -185,7 +189,7 @@ fun RigCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .paperDarkTexture(PanelDark)
+            .background(PanelCard)
             .border(1.dp, borderColor, shape)
             .padding(18.dp),
         content = content,
@@ -580,15 +584,15 @@ fun BrutalistModal(
                 val hasSecondary = secondaryLabel != null && onSecondary != null
 
                 if (hasPrimary && hasSecondary) {
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         RigButton(
                             onClick = onPrimary!!,
                             variant = RigButtonVariant.RED,
-                            height = 44.dp,
-                            modifier = Modifier.weight(1f),
+                            height = 48.dp,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
                                 text = primaryLabel!!,
@@ -597,15 +601,15 @@ fun BrutalistModal(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                                 letterSpacing = 0.2.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 2,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             )
                         }
                         RigButton(
                             onClick = onSecondary!!,
                             variant = RigButtonVariant.OUTLINE,
-                            height = 44.dp,
-                            modifier = Modifier.weight(1f),
+                            height = 48.dp,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
                                 text = secondaryLabel!!,
@@ -614,8 +618,8 @@ fun BrutalistModal(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                                 letterSpacing = 0.2.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 2,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             )
                         }
                     }
@@ -642,11 +646,11 @@ fun BrutalistModal(
                 RigButton(
                     onClick = onDismiss,
                     variant = RigButtonVariant.MUTED,
-                    height = 42.dp,
+                    height = 48.dp,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = if (hasPrimary) "LATER" else "ACKNOWLEDGE",
+                        text = if (hasPrimary) "LATER" else "OK",
                         color = Color.White,
                         fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.Bold,

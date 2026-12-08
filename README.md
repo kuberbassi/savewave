@@ -69,7 +69,7 @@ Android signing requires these GitHub Actions secrets: `ANDROID_KEYSTORE_BASE64`
 
 For a local signed Android build, set `SAVEWAVE_ANDROID_KEYSTORE`, `SAVEWAVE_ANDROID_KEY_ALIAS`, `SAVEWAVE_ANDROID_STORE_PASSWORD`, and `SAVEWAVE_ANDROID_KEY_PASSWORD`.
 
-To release, update the version in `package.json`, `Cargo.toml`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `crates/savewave-core/src/lib.rs`, `android/app/build.gradle` (including `versionCode`), `android/.../SavewaveApp.kt`, `public/config.js`, and `public/client-version.json`. Rebuild the web assets, run the checks, commit, and push the version tag.
+To release, update `RELEASE_NOTES.md` and the version in `package.json`, `Cargo.toml`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `crates/savewave-core/src/lib.rs`, `android/app/build.gradle` (including `versionCode`), `android/.../SavewaveApp.kt`, `public/config.js`, and `public/client-version.json`. Rebuild the web assets, run the checks, commit, and push the version tag.
 
 </details>
 

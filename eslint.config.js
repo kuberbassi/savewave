@@ -20,6 +20,7 @@ module.exports = [
       'dist-electron/**',
       'android/.gradle/**',
       'android/**/build/**',
+      'target/**',
       'android/app/src/main/assets/public/**',
       'android/capacitor-cordova-android-plugins/**',
       'public/app.js',
