@@ -530,7 +530,7 @@ const SavewaveApp = () => {
       };
       if (data.selectionRequired && data.matchOptions?.length === 2) {
         const remembered = window.SavewaveCore.recallSpotifyChoice(requestedUrl, data.matchOptions);
-        const describe = (option, index) => `${index + 1}. ${option.title} — ${option.creator}${option.duration ? ` (${Math.floor(option.duration / 60)}:${String(Math.round(option.duration % 60)).padStart(2, '0')})` : ''}`;
+        const describe = (option, index) => `${index + 1}. ${option.title} - ${option.creator}${option.duration ? ` (${Math.floor(option.duration / 60)}:${String(Math.round(option.duration % 60)).padStart(2, '0')})` : ''}`;
         const choose = option => {
           window.SavewaveCore.rememberSpotifyChoice(requestedUrl, option.sourceUrl);
           applyResolvedMedia({

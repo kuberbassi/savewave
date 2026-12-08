@@ -110,7 +110,7 @@ pub async fn authenticate_instagram(app: AppHandle) -> Result<bool, String> {
     }
 
     let window = WebviewWindowBuilder::new(&app, "instagram-auth", WebviewUrl::External(login_url))
-        .title("Log in to Instagram — Savewave")
+        .title("Log in to Instagram | Savewave")
         .inner_size(480.0, 700.0)
         .build()
         .map_err(|e| e.to_string())?;

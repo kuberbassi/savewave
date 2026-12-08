@@ -246,7 +246,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
                     val opt2 = media.matchOptions[1]
                     val desc = { idx: Int, o: MatchOption ->
                         val dur = o.duration?.let { " (${it / 60}:${(it % 60).toString().padStart(2, '0')})" }.orEmpty()
-                        "$idx. ${o.title} — ${o.creator}$dur"
+                        "$idx. ${o.title} - ${o.creator}$dur"
                     }
                     notice = NoticeModal(
                         title = "CHOOSE THE CORRECT RECORDING",
