@@ -217,7 +217,12 @@ const LandingPage = () => {
     name: "arrow-up-right"
   }))), /*#__PURE__*/React.createElement("div", {
     className: "sw-version"
-  }, "v", release.version)))), /*#__PURE__*/React.createElement("footer", {
+  }, "v", release.version), /*#__PURE__*/React.createElement("a", {
+    className: "sw-release-fallback",
+    href: release.changelogUrl
+  }, "Downloads on GitHub ", /*#__PURE__*/React.createElement(Icon, {
+    name: "arrow-up-right"
+  }))))), /*#__PURE__*/React.createElement("footer", {
     className: "sw-footer"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sw-copyright"
