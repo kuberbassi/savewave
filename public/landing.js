@@ -111,7 +111,7 @@ const LandingPage = () => {
     className: "sw-title sw-enter"
   }, "Keep the", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "good stuff.")), /*#__PURE__*/React.createElement("p", {
     className: "sw-intro sw-enter"
-  }, "Save video and audio from supported links directly to your device."), /*#__PURE__*/React.createElement("div", {
+  }, "Save video and audio directly to your device. Powered by Rust and yt-dlp."), /*#__PURE__*/React.createElement("div", {
     className: "sw-actions sw-enter"
   }, /*#__PURE__*/React.createElement("a", {
     className: "sw-primary",
@@ -168,7 +168,7 @@ const LandingPage = () => {
     id: "how"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sw-section-head sw-reveal"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", null, "Three steps.", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "That's it."))), /*#__PURE__*/React.createElement("p", null, "Paste a link, choose a format, and save.")), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", null, "Three steps.", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "That's it."))), /*#__PURE__*/React.createElement("p", null, "Choose video or audio. Savewave selects the best available quality.")), /*#__PURE__*/React.createElement("div", {
     className: "sw-steps"
   }, [['01', 'Find it.', 'Copy a link or share it to Savewave.', 'link-simple'], ['02', 'Preview it.', 'Choose video or audio.', 'play-circle'], ['03', 'Keep it.', 'Save it to your device.', 'download-simple']].map(([n, t, d, icon]) => /*#__PURE__*/React.createElement("article", {
     className: "sw-step sw-reveal",
@@ -182,7 +182,7 @@ const LandingPage = () => {
     id: "sources"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sw-sources-copy sw-reveal"
-  }, /*#__PURE__*/React.createElement("h2", null, "One place.", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "Lots to love.")), /*#__PURE__*/React.createElement("p", null, "Save from supported platforms and direct media links."), /*#__PURE__*/React.createElement("a", {
+  }, /*#__PURE__*/React.createElement("h2", null, "One place.", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "Lots to love.")), /*#__PURE__*/React.createElement("p", null, "Save from supported platforms and direct links. Our Rust matcher finds available audio for Spotify tracks."), /*#__PURE__*/React.createElement("a", {
     href: "#download",
     className: "sw-text-link"
   }, "Get started")), /*#__PURE__*/React.createElement("div", {

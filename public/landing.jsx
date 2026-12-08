@@ -28,7 +28,7 @@ const LandingPage = () => {
         <div className="sw-hero-glow" aria-hidden="true"></div>
         <div className="sw-hero-copy">
           <h1 className="sw-title sw-enter">Keep the<br/><em>good stuff.</em></h1>
-          <p className="sw-intro sw-enter">Save video and audio from supported links directly to your device.</p>
+          <p className="sw-intro sw-enter">Save video and audio directly to your device. Powered by Rust and yt-dlp.</p>
           <div className="sw-actions sw-enter"><a className="sw-primary" href="#download">Get Savewave <Icon name="arrow-up-right" /></a><a className="sw-secondary" href="#how">See how it works <Icon name="arrow-down" /></a></div>
 
         </div>
@@ -43,10 +43,10 @@ const LandingPage = () => {
 
       </section>
       <div className="sw-ribbon" aria-hidden="true"><div className="sw-ribbon-track">{[0,1].map(copy => <div className="sw-ribbon-group" key={copy}>{[0,1,2,3].map(item => <React.Fragment key={item}><span>Save what you love</span><Icon name="asterisk" /></React.Fragment>)}</div>)}</div></div>
-      <section className="sw-how sw-section" id="how"><div className="sw-section-head sw-reveal"><div><h2>Three steps.<br/><em>That's it.</em></h2></div><p>Paste a link, choose a format, and save.</p></div>
+      <section className="sw-how sw-section" id="how"><div className="sw-section-head sw-reveal"><div><h2>Three steps.<br/><em>That's it.</em></h2></div><p>Choose video or audio. Savewave selects the best available quality.</p></div>
         <div className="sw-steps">{[['01','Find it.','Copy a link or share it to Savewave.','link-simple'],['02','Preview it.','Choose video or audio.','play-circle'],['03','Keep it.','Save it to your device.','download-simple']].map(([n,t,d,icon]) => <article className="sw-step sw-reveal" key={n}><div className="sw-step-top"><span>{n}</span><Icon name={icon} /></div><div><h3>{t}</h3><p>{d}</p></div></article>)}</div>
       </section>
-      <section className="sw-sources sw-section" id="sources"><div className="sw-sources-copy sw-reveal"><h2>One place.<br/><em>Lots to love.</em></h2><p>Save from supported platforms and direct media links.</p><a href="#download" className="sw-text-link">Get started</a></div><div className="sw-source-grid sw-reveal">{PLATFORMS.map(p => <div className="sw-source" key={p.name}><Icon name={sourceIcons[p.name] || "file"} /><div><strong>{p.label}</strong><small>{p.capability}</small></div></div>)}</div></section>
+      <section className="sw-sources sw-section" id="sources"><div className="sw-sources-copy sw-reveal"><h2>One place.<br/><em>Lots to love.</em></h2><p>Save from supported platforms and direct links. Our Rust matcher finds available audio for Spotify tracks.</p><a href="#download" className="sw-text-link">Get started</a></div><div className="sw-source-grid sw-reveal">{PLATFORMS.map(p => <div className="sw-source" key={p.name}><Icon name={sourceIcons[p.name] || "file"} /><div><strong>{p.label}</strong><small>{p.capability}</small></div></div>)}</div></section>
       <section className="sw-download sw-section" id="download"><div className="sw-download-inner sw-reveal"><h2>Find it.<br/><em>Keep it.</em></h2><p>For Windows and Android. Free to use.</p><div className="sw-download-actions"><a className="sw-download-button" href={release.windowsDownloadUrl}><Icon name="windows-logo" /><div><strong>Download for Windows</strong><small>Windows 10/11</small></div><Icon name="arrow-up-right" /></a><a className="sw-download-button alt" href={release.androidDownloadUrl}><Icon name="android-logo" /><div><strong>Download for Android</strong><small>Android 10+</small></div><Icon name="arrow-up-right" /></a></div><div className="sw-version">v{release.version}</div></div></section>
     </main><footer className="sw-footer"><div className="sw-copyright"><Icon name="copyright" /><span>{copyrightYear}</span><a href="https://kuberbassi.com">Kuber Bassi</a></div><div className="sw-footer-links"><a href="https://github.com/kuberbassi/savewave" aria-label="Savewave on GitHub"><Icon name="github-logo" /></a><a href="mailto:me@kuberbassi.com" aria-label="Email Kuber Bassi"><Icon name="envelope-simple" /></a></div></footer>
   </div>;

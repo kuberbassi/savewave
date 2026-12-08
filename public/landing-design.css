@@ -2,6 +2,7 @@
 /* Landing page icons, ribbon and footer */
 .sw-icon{display:inline-block;width:1.25em;height:1.25em;flex:none;vertical-align:middle}
 .sw-nav-cta,.sw-primary,.sw-secondary,.sw-text-link{align-items:center}
+.sw-header .sw-nav-cta{display:inline-flex;justify-content:center;line-height:1}
 .sw-nav-cta .sw-icon{margin-left:16px;color:#ff9d85}
 .sw-float-icon .sw-icon,.sw-check .sw-icon{width:21px;height:21px}
 .sw-step-top .sw-icon{width:32px;height:32px;color:var(--red)}

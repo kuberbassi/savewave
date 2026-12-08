@@ -7,6 +7,8 @@
 
   Paste or share a link. Preview it. Save it to your device.
 
+  **Built with Rust and yt-dlp** · Windows and Android
+
   [Download for Windows or Android](https://github.com/kuberbassi/savewave/releases/latest) · [Website](https://savewave.kuberbassi.com/)
 
   ![Windows](https://img.shields.io/badge/Windows-10%2F11-333333?style=flat-square)
@@ -31,6 +33,12 @@
 | SoundCloud | Audio |
 | Spotify | Track matching to available audio |
 | Direct links | Supported video, audio and image files |
+
+## Under the hood
+
+- **Automatic quality:** yt-dlp selects the best available format for the source and your chosen mode.
+- **Spotify matching:** a Rust matcher uses track metadata to find available audio from other sources.
+- **Shared core:** Rust powers both apps, with Tauri and React on Windows and Kotlin and Compose on Android.
 
 ## Your data
 
