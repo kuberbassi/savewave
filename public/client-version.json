@@ -1,9 +1,9 @@
 {
-  "version": "2.0.2",
-  "downloadUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.2",
-  "windowsDownloadUrl": "https://github.com/kuberbassi/savewave/releases/download/v2.0.2/Savewave_2.0.2_x64-setup.exe",
-  "androidDownloadUrl": "https://github.com/kuberbassi/savewave/releases/download/v2.0.2/Savewave-android-arm64.apk",
-  "releaseUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.2",
-  "changelogUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.2",
-  "summary": "A cleaner interface, improved readability, and refined dialogs across Windows and Android."
+  "version": "2.0.3",
+  "downloadUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.3",
+  "windowsDownloadUrl": "https://github.com/kuberbassi/savewave/releases/download/v2.0.3/Savewave_2.0.3_x64-setup.exe",
+  "androidDownloadUrl": "https://github.com/kuberbassi/savewave/releases/download/v2.0.3/Savewave-android-arm64.apk",
+  "releaseUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.3",
+  "changelogUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.3",
+  "summary": "A UI and UX upgrade for Windows and Android, with smoother transitions and improved update controls."
 }
