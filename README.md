@@ -71,7 +71,7 @@ npm run tauri:dev
 <details>
 <summary>Release and signing</summary>
 
-Pushing a `vX.Y.Z` tag runs the [release workflow](.github/workflows/release.yml), which builds the Windows installer and signed Android ARM64 APK, then publishes them with SHA-256 checksums.
+Pushing a `vX.Y.Z` tag runs the [release workflow](.github/workflows/release.yml), which builds the Windows installer and signed Android ARM64 APK, then publishes them with SHA-256 checksums. New Android APKs include the version in their filename.
 
 Android signing requires these GitHub Actions secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_STORE_PASSWORD`, and `ANDROID_KEY_PASSWORD`.
 
