@@ -512,9 +512,15 @@ const SavewaveApp = () => {
         isOriginalPost: true
       });
       setMode('video');
-    } else {
+    } else if (source === 'direct') {
       setPlatformInfo({
         name: 'DIRECT MEDIA',
+        icon: 'DIRECT',
+        isDirect: true
+      });
+    } else {
+      setPlatformInfo({
+        name: 'OTHER SOURCE',
         icon: 'DIRECT'
       });
     }
@@ -695,7 +701,10 @@ const SavewaveApp = () => {
         filename: completed.filename
       });
       const savedCount = completed.filenames?.length || 1;
-      const completionMessage = savedCount > 1 ? `${savedCount} items were saved to your Downloads folder.` : `${completed.filename || mediaInfo.title} was saved to your Downloads folder.`;
+      let completionMessage = savedCount > 1 ? `${savedCount} items were saved to your Downloads folder.` : `${completed.filename || mediaInfo.title} was saved to your Downloads folder.`;
+      if (savedCount === 1 && mediaInfo.platform === 'direct' && /\.webp$/i.test(completed.filename || mediaInfo.title || '')) {
+        completionMessage += ' The original file is preserved. If it is animated, open it in a browser to view the animation.';
+      }
       setModalConfig({
         isOpen: true,
         title: 'DOWNLOAD COMPLETE',
@@ -839,7 +848,7 @@ const SavewaveApp = () => {
   }, /*#__PURE__*/React.createElement("div", {
     className: "flex flex-col md:flex-row gap-3"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "relative flex-1"
+    className: "url-control flex-1"
   }, /*#__PURE__*/React.createElement("input", {
     type: "url",
     required: true,
@@ -849,24 +858,18 @@ const SavewaveApp = () => {
     "aria-label": "Media URL",
     autoComplete: "url",
     inputMode: "url",
-    className: "media-url-input w-full bg-[#0d0d0e] border border-white/20 text-white placeholder-zinc-500 font-mono text-sm p-4 md:pr-64 outline-none focus:border-[#e03d27]"
+    className: "media-url-input text-white placeholder-zinc-500 outline-none"
   }), /*#__PURE__*/React.createElement("div", {
-    className: "mt-2 md:mt-0 md:absolute md:right-4 md:top-1/2 md:-translate-y-1/2 flex flex-wrap justify-end items-center gap-2"
+    className: "url-actions"
   }, !url && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: handleClipboardPaste,
-    className: "text-zinc-300 hover:text-white bg-white/10 hover:bg-white/20 px-2.5 py-1 font-mono text-xs uppercase tracking-wider transition-colors flex items-center gap-1 cursor-pointer"
+    className: "url-action"
   }, "PASTE"), url && /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: clearInput,
-    className: "text-zinc-400 hover:text-white bg-white/10 hover:bg-white/20 px-2 py-1 font-mono text-xs uppercase tracking-wider transition-colors flex items-center gap-1 cursor-pointer"
-  }, "✕ ", /*#__PURE__*/React.createElement("span", {
-    className: "hidden sm:inline"
-  }, "CLEAR")), platformInfo && /*#__PURE__*/React.createElement("span", {
-    className: "flex items-center gap-1.5 bg-[#e03d27]/20 border border-[#e03d27]/40 text-[#e03d27] px-2.5 py-1 text-xs font-mono select-none"
-  }, /*#__PURE__*/React.createElement(PlatformIcon, {
-    name: platformInfo.icon
-  }), platformInfo.name))), /*#__PURE__*/React.createElement(RigButton, {
+    className: "url-action"
+  }, "CLEAR"))), /*#__PURE__*/React.createElement(RigButton, {
     variant: "red",
     type: "submit",
     disabled: loading || updatingYtDlp || engineStatus.state !== 'ready' || platformInfo?.isUnavailable,
@@ -884,7 +887,7 @@ const SavewaveApp = () => {
     style: {
       width: `${resolveProgress}%`
     }
-  })), platformInfo && platformInfo.isUnavailable ? /*#__PURE__*/React.createElement("div", {
+  })), platformInfo?.isDirect || mediaInfo?.type === 'image' ? null : platformInfo && platformInfo.isUnavailable ? /*#__PURE__*/React.createElement("div", {
     className: "bg-[#0d0d0e] py-3.5 px-4 border border-white/10 mt-6 font-mono text-xs uppercase text-center text-[#e03d27] font-bold"
   }, "This source is not currently supported by Savewave.") : platformInfo && platformInfo.isAudioOnly ? /*#__PURE__*/React.createElement("div", {
     className: "bg-[#0d0d0e] py-3.5 px-4 border border-white/10 mt-6 font-mono text-xs uppercase text-center text-[#e03d27] font-bold flex items-center justify-center gap-2"
@@ -984,87 +987,40 @@ const SavewaveApp = () => {
     variant: "outline",
     className: "self-center mt-3 py-3 px-6",
     onClick: () => setVisibleHistoryCount(count => Math.min(count + HISTORY_PAGE_SIZE, clientHistory.length))
-  }, "LOAD MORE (", clientHistory.length - visibleHistoryCount, ")"))), activeTab === 'privacy' && /*#__PURE__*/React.createElement(RigCard, null, /*#__PURE__*/React.createElement("h2", {
-    className: "font-mono text-xs uppercase tracking-widest text-zinc-400 font-semibold mb-6"
-  }, "PRIVACY ARCHITECTURE"), /*#__PURE__*/React.createElement("div", {
-    className: "privacy-grid font-mono text-xs"
+  }, "LOAD MORE (", clientHistory.length - visibleHistoryCount, ")"))), activeTab === 'privacy' && /*#__PURE__*/React.createElement(RigCard, null, /*#__PURE__*/React.createElement("div", {
+    className: "privacy-heading"
+  }, /*#__PURE__*/React.createElement("h2", null, "Your space. ", /*#__PURE__*/React.createElement("em", null, "Your media.")), /*#__PURE__*/React.createElement("p", null, "Simple, private by design.")), /*#__PURE__*/React.createElement("div", {
+    className: "privacy-grid"
   }, /*#__PURE__*/React.createElement("div", {
     className: "privacy-card"
-  }, /*#__PURE__*/React.createElement("h3", {
-    className: "text-sm font-bold text-white mb-1"
-  }, "No Database"), /*#__PURE__*/React.createElement("p", {
-    className: "text-zinc-400"
-  }, "No accounts or persistent server-side download history.")), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("h3", null, "On your device"), /*#__PURE__*/React.createElement("p", null, "Processing and download history stay on your device.")), /*#__PURE__*/React.createElement("div", {
     className: "privacy-card"
-  }, /*#__PURE__*/React.createElement("h3", {
-    className: "text-sm font-bold text-white mb-1"
-  }, "Local Processing"), /*#__PURE__*/React.createElement("p", {
-    className: "text-zinc-400"
-  }, "Media extraction runs locally through Savewave's native on-device engine.")), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("h3", null, "No account"), /*#__PURE__*/React.createElement("p", null, "Savewave does not require an account or upload media to our servers.")), /*#__PURE__*/React.createElement("div", {
     className: "privacy-card"
-  }, /*#__PURE__*/React.createElement("h3", {
-    className: "text-sm font-bold text-white mb-1"
-  }, "No Media Upload"), /*#__PURE__*/React.createElement("p", {
-    className: "text-zinc-400"
-  }, "Media is not uploaded to Savewave servers for processing.")), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("h3", null, "Your connections"), /*#__PURE__*/React.createElement("p", null, "Source sites receive your device's network requests.")), /*#__PURE__*/React.createElement("div", {
     className: "privacy-card"
-  }, /*#__PURE__*/React.createElement("h3", {
-    className: "text-sm font-bold text-white mb-1"
-  }, "On-Device History"), /*#__PURE__*/React.createElement("p", {
-    className: "text-zinc-400"
-  }, "Bounded download history stays inside this app and can be cleared anytime.")), /*#__PURE__*/React.createElement("div", {
-    className: "privacy-card"
-  }, /*#__PURE__*/React.createElement("h3", {
-    className: "text-sm font-bold text-white mb-1"
-  }, "Supported Media"), /*#__PURE__*/React.createElement("p", {
-    className: "text-zinc-400"
-  }, "Availability depends on the source. Some Instagram Reels may require sign-in.")), /*#__PURE__*/React.createElement("div", {
-    className: "privacy-card"
-  }, /*#__PURE__*/React.createElement("h3", {
-    className: "text-sm font-bold text-white mb-1"
-  }, "Source Connections"), /*#__PURE__*/React.createElement("p", {
-    className: "text-zinc-400"
-  }, "Source platforms still receive your device's network requests; Savewave does not claim anonymity."))), engineStatus.platform === 'desktop' && /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("h3", null, "You're in control"), /*#__PURE__*/React.createElement("p", null, "Clear your local history whenever you want."))), /*#__PURE__*/React.createElement("div", {
     className: "app-maintenance mt-6"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", null, "yt-dlp"), /*#__PURE__*/React.createElement("p", null, "Checks for updates while Savewave is open, up to once a day."), /*#__PURE__*/React.createElement("span", null, "Current version: ", engineStatus.engineVersion || 'Unavailable')), /*#__PURE__*/React.createElement(RigButton, {
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", null, "Updates"), /*#__PURE__*/React.createElement("p", null, "Savewave v", appVersion, engineStatus.engineVersion ? `  /  yt-dlp ${engineStatus.engineVersion}` : '')), /*#__PURE__*/React.createElement(RigButton, {
     variant: "red",
-    disabled: updatingYtDlp || loading || downloading || engineStatus.state !== 'ready',
+    disabled: updatingYtDlp || loading || downloading,
     onClick: async () => {
+      if (updatingYtDlp) return;
       setUpdatingYtDlp(true);
       try {
-        const message = await engineRef.current.updateYtDlp();
-        await checkEngine(true);
-        showAlert(message, 'YT-DLP UPDATE');
-      } catch (error) {
-        showAlert(error?.message || String(error) || 'Could not update yt-dlp. Please try again.', 'UPDATE FAILED');
-      } finally {
-        setUpdatingYtDlp(false);
-      }
-    }
-  }, updatingYtDlp ? 'CHECKING' : 'UPDATE YT-DLP')), /*#__PURE__*/React.createElement("div", {
-    className: "mt-6 pt-6 border-t border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 font-mono text-xs"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "text-zinc-400"
-  }, /*#__PURE__*/React.createElement("div", null, "RUST CORE ", /*#__PURE__*/React.createElement("span", {
-    className: "text-white font-bold"
-  }, "v", appVersion), engineStatus.engineVersion ? /*#__PURE__*/React.createElement(React.Fragment, null, " • YT-DLP ", /*#__PURE__*/React.createElement("span", {
-    className: "text-emerald-400 font-bold"
-  }, engineStatus.engineVersion)) : null), engineStatus.ffmpegVersion ? /*#__PURE__*/React.createElement("div", {
-    className: "text-[11px] text-zinc-500 mt-1 truncate max-w-xl"
-  }, engineStatus.ffmpegVersion) : null), /*#__PURE__*/React.createElement(RigButton, {
-    variant: "outline",
-    className: "py-2.5 px-5 text-[11px] shrink-0",
-    onClick: async () => {
-      try {
-        const release = await engineRef.current.getReleaseInfo();
-        if (!release) throw new Error('Release information unavailable');
+        const appCheck = engineRef.current.getReleaseInfo();
+        const engineCheck = engineStatus.platform === 'desktop' && engineStatus.state === 'ready' ? engineRef.current.updateYtDlp() : Promise.reject(new Error('Engine unavailable'));
+        const [appResult, engineResult] = await Promise.allSettled([appCheck, engineCheck]);
+        if (engineStatus.platform === 'desktop') await checkEngine(true);
+        const release = appResult.status === 'fulfilled' ? appResult.value : null;
+        const engineSummary = engineResult.status === 'fulfilled' ? 'yt-dlp check complete.' : 'Could not check yt-dlp. Try again.';
         if (release?.updateAvailable) {
           setModalConfig({
             isOpen: true,
-            title: `UPDATE ${release.version} AVAILABLE`,
-            message: release.summary,
+            title: `SAVEWAVE ${release.version} AVAILABLE`,
+            message: `${release.summary} ${engineSummary}`,
             primaryAction: engineRef.current?.installWindowsUpdate ? {
-              label: 'AUTO-INSTALL UPDATE',
+              label: 'INSTALL UPDATE',
               onClick: () => {
                 closeModal();
                 engineRef.current.installWindowsUpdate().catch(() => window.SavewaveCore.openExternal(release.downloadUrl));
@@ -1073,74 +1029,25 @@ const SavewaveApp = () => {
               label: 'DOWNLOAD UPDATE',
               onClick: () => window.SavewaveCore.openExternal(release.downloadUrl)
             },
-            secondaryAction: {
-              label: 'RELEASE NOTES',
-              onClick: () => window.SavewaveCore.openExternal(release.changelogUrl)
-            }
+            secondaryAction: null
           });
         } else {
-          showAlert(`Savewave v${appVersion} is up to date.`, 'UP TO DATE');
+          const appSummary = release ? `Savewave v${appVersion} is up to date.` : 'Could not check for a Savewave update.';
+          showAlert(`${appSummary} ${engineSummary}`, 'UPDATE CHECK');
         }
       } catch {
-        showAlert('Could not check GitHub Releases right now.', 'UPDATE CHECK');
+        showAlert('Could not complete the update check. Please try again.', 'UPDATE CHECK');
+      } finally {
+        setUpdatingYtDlp(false);
       }
     }
-  }, "CHECK FOR UPDATES"))))), /*#__PURE__*/React.createElement("footer", {
-    className: "relative z-10 bg-[#08080a] border-t border-white/10 px-6 md:px-12 py-10"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6 font-mono text-xs text-zinc-400"
+  }, updatingYtDlp ? 'CHECKING...' : 'CHECK FOR UPDATES'))))), /*#__PURE__*/React.createElement("div", {
+    className: "app-wordmark"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
-    className: "app-footer-brand flex items-center gap-3",
     onClick: () => window.SavewaveCore.openExternal('https://savewave.kuberbassi.com/'),
     "aria-label": "Open Savewave website"
-  }, /*#__PURE__*/React.createElement("img", {
-    src: "savewave-dark.png",
-    className: "w-6 h-6 squircle-logo",
-    alt: "Savewave Logo"
-  }), /*#__PURE__*/React.createElement("span", {
-    className: "font-bold text-white tracking-widest text-sm"
-  }, "SAVEWAVE ", /*#__PURE__*/React.createElement("span", {
-    className: "text-zinc-500 font-normal"
-  }, "v", appVersion))), /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center gap-6 text-[11px] text-zinc-400"
-  }, /*#__PURE__*/React.createElement("button", {
-    onClick: () => navigateToTab('downloader'),
-    className: "nav-link-item hover:text-white transition-colors"
-  }, "DOWNLOADER"), /*#__PURE__*/React.createElement("button", {
-    onClick: () => navigateToTab('history'),
-    className: "nav-link-item hover:text-white transition-colors"
-  }, "HISTORY"), /*#__PURE__*/React.createElement("button", {
-    onClick: () => navigateToTab('privacy'),
-    className: "nav-link-item hover:text-white transition-colors"
-  }, "PRIVACY")), /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center gap-5 text-[11px]"
-  }, /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => window.SavewaveCore.openExternal('https://github.com/kuberbassi/savewave'),
-    title: "GitHub Repository",
-    className: "hover:opacity-80 transition-opacity"
-  }, /*#__PURE__*/React.createElement(PlatformIcon, {
-    name: "GITHUB",
-    className: "w-4 h-4"
-  })), /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => window.SavewaveCore.openExternal('https://kuberbassi.com'),
-    title: "Kuber Bassi Website",
-    className: "hover:opacity-80 transition-opacity flex items-center"
-  }, /*#__PURE__*/React.createElement("img", {
-    src: "https://www.google.com/s2/favicons?domain=kuberbassi.com&sz=64",
-    className: "w-4 h-4 rounded-full",
-    alt: "kuberbassi.com favicon"
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center gap-2"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "w-2 h-2 bg-emerald-500 rounded-full animate-pulse"
-  }), /*#__PURE__*/React.createElement("span", null, "© ", (() => {
-    const startYear = 2026;
-    const currentYear = new Date().getFullYear();
-    return currentYear > startYear ? `${startYear}-${String(currentYear).slice(-2)}` : `${startYear}`;
-  })(), " SAVEWAVE"))))));
+  }, "SAVEWAVE")));
 };
 
 // Render React App

@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, OnceLock};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, RwLock};
 use std::time::Duration;
@@ -38,6 +38,30 @@ pub struct ActiveJob {
 }
 
 pub type JobStore = Arc<RwLock<HashMap<String, ActiveJob>>>;
+
+async fn write_unique_direct(directory: &Path, filename: &str, bytes: &[u8]) -> std::io::Result<String> {
+    let path = Path::new(filename);
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("media");
+    let extension = path.extension().and_then(|s| s.to_str()).unwrap_or("");
+    for index in 0..10_000 {
+        let suffix = if index == 0 { String::new() } else { format!(" ({index})") };
+        let name = if extension.is_empty() { format!("{stem}{suffix}") } else { format!("{stem}{suffix}.{extension}") };
+        let destination = directory.join(&name);
+        match tokio::fs::OpenOptions::new().write(true).create_new(true).open(&destination).await {
+            Ok(mut file) => {
+                if let Err(error) = file.write_all(bytes).await {
+                    drop(file);
+                    let _ = tokio::fs::remove_file(&destination).await;
+                    return Err(error);
+                }
+                return Ok(name);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "No available filename"))
+}
 
 pub fn managed_ytdlp_path() -> PathBuf {
     dirs::data_local_dir()
@@ -177,7 +201,7 @@ pub async fn auto_update_ytdlp_background() {
 
 #[cfg(test)]
 mod update_schedule_tests {
-    use super::{ytdlp_check_due, Duration};
+    use super::{write_unique_direct, ytdlp_check_due, Duration};
 
     #[test]
     fn checks_when_forced_missing_or_expired() {
@@ -185,6 +209,19 @@ mod update_schedule_tests {
         assert!(ytdlp_check_due(true, Some(Duration::from_secs(1))));
         assert!(!ytdlp_check_due(false, Some(Duration::from_secs(86_399))));
         assert!(ytdlp_check_due(false, Some(Duration::from_secs(86_400))));
+    }
+
+    #[tokio::test]
+    async fn direct_file_keeps_every_byte_and_does_not_overwrite() {
+        let dir = std::env::temp_dir().join(format!("savewave-direct-test-{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&dir).await.unwrap();
+        let animated_webp = b"RIFF\x20\x00\x00\x00WEBPANIM\x00\x00\x00\x00ANMF\x00\x00\x00\x00ANMF\x01\x02\x03\x04";
+        tokio::fs::write(dir.join("image.webp"), b"existing").await.unwrap();
+        let saved = write_unique_direct(&dir, "image.webp", animated_webp).await.unwrap();
+        assert_eq!(saved, "image (1).webp");
+        assert_eq!(tokio::fs::read(dir.join(&saved)).await.unwrap(), animated_webp);
+        assert_eq!(tokio::fs::read(dir.join("image.webp")).await.unwrap(), b"existing");
+        tokio::fs::remove_dir_all(dir).await.unwrap();
     }
 }
 
@@ -444,7 +481,6 @@ pub async fn start_download_job(
         } else {
             format!("{stem}.{ext}")
         };
-        let dest_path = downloads_dir.join(&filename);
         let initial = DownloadProgress {
             job_id: job_id.clone(),
             state: DownloadState::Downloading,
@@ -483,17 +519,22 @@ pub async fn start_download_job(
                 },
                 Err(e) => Err(e.to_string()),
             };
+            let cancelled = store_bg.read().await.get(&job_id_bg)
+                .map(|job| job.progress.state == DownloadState::Cancelled).unwrap_or(true);
             let write_res = match res {
-                Ok(bytes) => tokio::fs::write(&dest_path, &bytes).await.map_err(|e| e.to_string()),
+                Ok(bytes) if !cancelled => write_unique_direct(&downloads_dir, &filename, &bytes).await.map_err(|e| e.to_string()),
+                Ok(_) => Err("Download cancelled".to_string()),
                 Err(e) => Err(e),
             };
             let mut guard = store_bg.write().await;
             if let Some(job) = guard.get_mut(&job_id_bg) {
                 if job.progress.state != DownloadState::Cancelled {
                     match write_res {
-                        Ok(()) => {
+                        Ok(name) => {
                             job.progress.state = DownloadState::Completed;
                             job.progress.percent = Some(100.0);
+                            job.progress.filename = Some(name.clone());
+                            job.progress.filenames = vec![name];
                         }
                         Err(err_text) => {
                             let code = classify_error_text(&err_text);
@@ -502,6 +543,8 @@ pub async fn start_download_job(
                             job.progress.error_message = Some(code.user_message().to_string());
                         }
                     }
+                } else if let Ok(name) = write_res {
+                    let _ = tokio::fs::remove_file(downloads_dir.join(name)).await;
                 }
             }
             let _ = tokio::fs::remove_dir_all(&temp_dir).await;
