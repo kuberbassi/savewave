@@ -35,157 +35,175 @@ const OfficialIcon = ({
     d: "M13 2v7h7"
   }));
 };
-const DownloadButton = ({
-  href,
-  label,
-  detail,
-  primary = false
-}) => /*#__PURE__*/React.createElement("a", {
-  className: `landing-download btn-chamfer ${primary ? 'is-primary' : ''}`,
-  href: href
-}, /*#__PURE__*/React.createElement("span", null, label), /*#__PURE__*/React.createElement("small", null, detail));
 const LandingPage = () => {
-  const [windowsUrl, setWindowsUrl] = React.useState(RELEASE_PAGE);
-  const [androidUrl, setAndroidUrl] = React.useState(RELEASE_PAGE);
-  const [releaseNotesUrl, setReleaseNotesUrl] = React.useState(RELEASE_PAGE);
-  const [appVersion, setAppVersion] = React.useState(BUNDLED_VERSION);
+  const [release, setRelease] = React.useState({
+    version: BUNDLED_VERSION,
+    windowsDownloadUrl: RELEASE_PAGE,
+    androidDownloadUrl: RELEASE_PAGE,
+    changelogUrl: RELEASE_PAGE
+  });
   React.useEffect(() => {
     fetch('/client-version.json', {
       cache: 'no-store'
-    }).then(response => response.ok ? response.json() : Promise.reject()).then(release => {
-      const downloadUrl = release.windowsDownloadUrl || release.downloadUrl;
-      if (typeof downloadUrl === 'string' && downloadUrl.startsWith('https://github.com/')) setWindowsUrl(downloadUrl);
-      if (typeof release.androidDownloadUrl === 'string' && release.androidDownloadUrl.startsWith('https://github.com/')) setAndroidUrl(release.androidDownloadUrl);
-      if (typeof release.changelogUrl === 'string' && release.changelogUrl.startsWith('https://github.com/')) setReleaseNotesUrl(release.changelogUrl);
-      if (/^\d+\.\d+\.\d+$/.test(release.version)) setAppVersion(release.version);
+    }).then(r => r.ok ? r.json() : Promise.reject()).then(data => {
+      const safe = url => typeof url === 'string' && url.startsWith('https://github.com/') ? url : RELEASE_PAGE;
+      setRelease({
+        version: /^\d+\.\d+\.\d+$/.test(data.version) ? data.version : BUNDLED_VERSION,
+        windowsDownloadUrl: safe(data.windowsDownloadUrl || data.downloadUrl),
+        androidDownloadUrl: safe(data.androidDownloadUrl),
+        changelogUrl: safe(data.changelogUrl)
+      });
     }).catch(() => {});
   }, []);
   return /*#__PURE__*/React.createElement("div", {
-    className: "landing-page relative z-10 min-h-screen flex flex-col"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "rig-scanlines-bg"
-  }), /*#__PURE__*/React.createElement("nav", {
-    className: "relative z-20 border-b border-black/20 px-4 sm:px-6 md:px-12 py-4 md:py-5 flex items-center justify-between gap-3"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center gap-3"
+    className: "sw-site"
+  }, /*#__PURE__*/React.createElement("header", {
+    className: "sw-header"
+  }, /*#__PURE__*/React.createElement("a", {
+    className: "sw-brand",
+    href: "#top"
   }, /*#__PURE__*/React.createElement("img", {
     src: "savewave-dark.png",
-    className: "w-9 h-9 squircle-logo",
-    alt: "Savewave",
-    width: "36",
-    height: "36"
-  }), /*#__PURE__*/React.createElement("span", {
-    className: "font-bold tracking-tighter text-xl text-black"
-  }, "SAVEWAVE"), /*#__PURE__*/React.createElement("span", {
-    className: "hidden sm:inline-block font-mono text-[10px] font-bold tracking-widest bg-black/15 text-black px-2 py-0.5"
-  }, "v", appVersion, " · RUST CORE")), /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center gap-3"
+    alt: ""
+  }), /*#__PURE__*/React.createElement("span", null, "savewave", /*#__PURE__*/React.createElement("span", {
+    className: "sw-brand-dot"
+  }, "."))), /*#__PURE__*/React.createElement("nav", {
+    "aria-label": "Main navigation"
   }, /*#__PURE__*/React.createElement("a", {
-    href: releaseNotesUrl,
-    target: "_blank",
-    rel: "noopener noreferrer",
-    className: "hidden md:inline-block font-mono text-xs font-bold tracking-wider text-black/80 hover:text-black px-3 py-2"
-  }, "RELEASE NOTES"), /*#__PURE__*/React.createElement("a", {
-    href: "#download",
-    className: "btn-chamfer bg-[#0d0d0e] text-white font-mono text-xs font-bold tracking-wider px-6 py-3"
-  }, "GET THE APP"))), /*#__PURE__*/React.createElement("main", {
-    className: "relative z-10 flex-1"
+    href: "#how"
+  }, "How it works"), /*#__PURE__*/React.createElement("a", {
+    href: "#sources"
+  }, "Sources"), /*#__PURE__*/React.createElement("a", {
+    className: "sw-nav-cta",
+    href: "#download"
+  }, "Get Savewave ", /*#__PURE__*/React.createElement("span", null, "?")))), /*#__PURE__*/React.createElement("main", {
+    id: "top"
   }, /*#__PURE__*/React.createElement("section", {
-    className: "max-w-6xl mx-auto px-4 sm:px-6 pt-12 md:pt-20 pb-14 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center"
+    className: "sw-hero"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "lg:col-span-6"
+    className: "sw-hero-glow",
+    "aria-hidden": "true"
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "sw-hero-copy"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "inline-flex items-center gap-2 font-mono text-[11px] font-bold tracking-widest text-black/80 bg-black/10 px-3 py-1 mb-5"
+    className: "sw-eyebrow sw-enter"
   }, /*#__PURE__*/React.createElement("span", {
-    className: "w-2 h-2 rounded-full bg-black"
-  }), "RUST CORE · TAURI V2 · NATIVE KOTLIN"), /*#__PURE__*/React.createElement("h1", {
-    className: "text-5xl md:text-6xl font-bold tracking-tight text-black leading-tight mb-6"
-  }, "Save media,", /*#__PURE__*/React.createElement("br", null), " simply."), /*#__PURE__*/React.createElement("p", {
-    className: "text-lg md:text-xl text-black/90 leading-relaxed max-w-xl mb-8"
-  }, "Download the native app for Windows or Android. Paste or share a supported link and save media directly to your device."), /*#__PURE__*/React.createElement("div", {
-    id: "download",
-    className: "landing-downloads"
-  }, /*#__PURE__*/React.createElement(DownloadButton, {
-    href: windowsUrl,
-    label: "DOWNLOAD FOR WINDOWS",
-    detail: `v${appVersion} · TAURI V2 EXE`,
-    primary: true
-  }), /*#__PURE__*/React.createElement(DownloadButton, {
-    href: androidUrl,
-    label: "DOWNLOAD FOR ANDROID",
-    detail: `v${appVersion} · KOTLIN ARM64 APK`
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap items-center gap-4 mt-4 font-mono text-[10px] text-black/75"
-  }, /*#__PURE__*/React.createElement("span", null, "Windows 10/11 · Android 10+"), /*#__PURE__*/React.createElement("a", {
-    href: releaseNotesUrl,
-    target: "_blank",
-    rel: "noopener noreferrer",
-    className: "underline font-bold text-black hover:opacity-80"
-  }, "Release notes"))), /*#__PURE__*/React.createElement("div", {
-    className: "lg:col-span-6 paper-dark-texture border border-white/15 p-5 md:p-7 shadow-2xl btn-chamfer"
+    className: "sw-dot"
+  }), " YOUR MEDIA, IN YOUR HANDS ", /*#__PURE__*/React.createElement("span", {
+    className: "sw-eyebrow-line"
+  }), " 01 / 03"), /*#__PURE__*/React.createElement("h1", {
+    className: "sw-title sw-enter"
+  }, "Keep the", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "good stuff.")), /*#__PURE__*/React.createElement("p", {
+    className: "sw-intro sw-enter"
+  }, "A little space for everything worth keeping. Save video and audio from the links you love, right to your device."), /*#__PURE__*/React.createElement("div", {
+    className: "sw-actions sw-enter"
+  }, /*#__PURE__*/React.createElement("a", {
+    className: "sw-primary",
+    href: "#download"
+  }, "Get Savewave ", /*#__PURE__*/React.createElement("span", null, "?")), /*#__PURE__*/React.createElement("a", {
+    className: "sw-secondary",
+    href: "#how"
+  }, "See how it works ", /*#__PURE__*/React.createElement("span", null, "?"))), /*#__PURE__*/React.createElement("div", {
+    className: "sw-hero-note sw-enter"
+  }, /*#__PURE__*/React.createElement("span", null, "?"), " FREE & OPEN SOURCE ", /*#__PURE__*/React.createElement("i", null), " WINDOWS + ANDROID")), /*#__PURE__*/React.createElement("div", {
+    className: "sw-art sw-enter",
+    "aria-label": "Illustration of a media link being saved"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "flex justify-between items-center mb-6"
+    className: "sw-orbit sw-orbit-one"
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "sw-orbit sw-orbit-two"
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "sw-orbit sw-orbit-three"
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "sw-disc"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "sw-disc-inner"
+  }, /*#__PURE__*/React.createElement("img", {
+    src: "savewave-dark.png",
+    alt: ""
+  }))), /*#__PURE__*/React.createElement("div", {
+    className: "sw-float sw-float-top"
   }, /*#__PURE__*/React.createElement("span", {
-    className: "font-mono text-[10px] tracking-widest text-[#e03d27] font-bold border border-[#e03d27]/40 px-2.5 py-1"
-  }, "SUPPORTED SOURCES"), /*#__PURE__*/React.createElement("span", {
-    className: "font-mono text-[10px] text-emerald-400 font-bold"
-  }, "AUTO DETECT · LOCAL")), /*#__PURE__*/React.createElement("div", {
-    className: "platform-grid mb-6"
-  }, PLATFORMS.map(({
-    name,
-    label,
-    capability
-  }) => /*#__PURE__*/React.createElement("div", {
-    className: "platform-card card-hover-lift",
-    key: name
-  }, /*#__PURE__*/React.createElement(OfficialIcon, {
-    name: name
-  }), /*#__PURE__*/React.createElement("strong", {
-    className: "font-mono text-[10px] text-white"
-  }, label), /*#__PURE__*/React.createElement("small", {
-    className: "font-mono text-[11px] text-zinc-400 tracking-wide mt-1"
-  }, capability)))))), /*#__PURE__*/React.createElement("section", {
-    className: "paper-dark-texture text-white border-b border-white/10"
+    className: "sw-float-icon"
+  }, "?"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("small", null, "YOUR LINK"), /*#__PURE__*/React.createElement("strong", null, "Ready when you are"))), /*#__PURE__*/React.createElement("div", {
+    className: "sw-float sw-float-bottom"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "sw-check"
+  }, "?"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("small", null, "ALL YOURS"), /*#__PURE__*/React.createElement("strong", null, "Saved to your device"))), /*#__PURE__*/React.createElement("span", {
+    className: "sw-art-label"
+  }, "A LITTLE LESS SCROLLING", /*#__PURE__*/React.createElement("br", null), "A LITTLE MORE KEEPING."), /*#__PURE__*/React.createElement("span", {
+    className: "sw-spark sw-spark-one"
+  }, "?"), /*#__PURE__*/React.createElement("span", {
+    className: "sw-spark sw-spark-two"
+  }, "?")), /*#__PURE__*/React.createElement("div", {
+    className: "sw-hero-bottom"
+  }, /*#__PURE__*/React.createElement("span", null, "MADE FOR THE MOMENTS YOU WANT TO KEEP"), /*#__PURE__*/React.createElement("span", null, "SCROLL TO EXPLORE ?"))), /*#__PURE__*/React.createElement("div", {
+    className: "sw-ribbon",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("div", null, "GOOD FINDS DESERVE A HOME ", /*#__PURE__*/React.createElement("span", null, "?"), " SAVE IT FOR LATER ", /*#__PURE__*/React.createElement("span", null, "?"), " GOOD FINDS DESERVE A HOME ", /*#__PURE__*/React.createElement("span", null, "?"), " SAVE IT FOR LATER ", /*#__PURE__*/React.createElement("span", null, "?"))), /*#__PURE__*/React.createElement("section", {
+    className: "sw-how sw-section",
+    id: "how"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "max-w-6xl mx-auto px-6 py-10 grid grid-cols-1 sm:grid-cols-3 gap-8 text-center"
-  }, [['01', 'INSTALL', 'Install the native Rust-powered Windows or Android app once.'], ['02', 'PASTE OR SHARE', 'Paste any link or share directly from YouTube, Spotify, or Instagram.'], ['03', 'SAVE', 'Preview and save best available video, audio, or direct media locally.']].map(([n, t, d]) => /*#__PURE__*/React.createElement("div", {
+    className: "sw-section-head sw-reveal"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "sw-kicker"
+  }, "THE SHORT VERSION ", /*#__PURE__*/React.createElement("span", null, " / 02")), /*#__PURE__*/React.createElement("h2", null, "Three steps.", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "That's it."))), /*#__PURE__*/React.createElement("p", null, "No complicated setup. Just the link and a place to keep it.")), /*#__PURE__*/React.createElement("div", {
+    className: "sw-steps"
+  }, [['01', 'Find it.', 'Copy a supported link or share it to Savewave.', '?'], ['02', 'Preview it.', 'Choose video or audio and see what you?re saving.', '?'], ['03', 'Keep it.', 'Save it directly to your device, ready for later.', '?']].map(([n, t, d, icon]) => /*#__PURE__*/React.createElement("article", {
+    className: "sw-step sw-reveal",
     key: n
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "font-mono text-[#e03d27] text-xs"
-  }, n), /*#__PURE__*/React.createElement("h2", {
-    className: "font-mono font-bold tracking-widest my-2"
-  }, t), /*#__PURE__*/React.createElement("p", {
-    className: "text-zinc-400 text-sm"
-  }, d))))), /*#__PURE__*/React.createElement("section", {
-    className: "paper-dark-texture text-white border-t border-white/10 px-5 py-14"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "max-w-6xl mx-auto"
+    className: "sw-step-top"
+  }, /*#__PURE__*/React.createElement("span", null, n, " / 03"), /*#__PURE__*/React.createElement("span", null, icon)), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", null, t), /*#__PURE__*/React.createElement("p", null, d)))))), /*#__PURE__*/React.createElement("section", {
+    className: "sw-sources sw-section",
+    id: "sources"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "text-center mb-8"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "font-mono text-[10px] tracking-widest text-[#e03d27]"
-  }, "PRIVACY BY ARCHITECTURE"), /*#__PURE__*/React.createElement("h2", {
-    className: "text-3xl font-bold mt-2"
-  }, "Your media never touches a server.")), /*#__PURE__*/React.createElement("div", {
-    className: "privacy-grid"
-  }, [['RUST CORE ENGINE', 'Source detection, Spotify Matcher v2, and URL safety run natively in Rust on your device.'], ['AUTO-UPDATING YT-DLP', 'Both Windows and Android silently update yt-dlp every 24h in the background.'], ['DIRECT MEDIA SUPPORT', 'Direct .mp4, .mp3, .png, .jpg, and .webp links stream natively without extra hops.'], ['ON-DEVICE INSTAGRAM AUTH', 'If Instagram asks for login on a Reel, cookies stay strictly on your device.'], ['NO ACCOUNTS OR CLOUD', 'Zero user database, zero telemetry, zero remote download history.'], ['OPEN SOURCE & VERIFIED', 'GitHub Releases with SHA-256 checksum verification for Windows updates.']].map(([title, copy]) => /*#__PURE__*/React.createElement("article", {
-    className: "privacy-card",
-    key: title
-  }, /*#__PURE__*/React.createElement("h3", {
-    className: "font-mono text-xs font-bold tracking-wider text-white mb-3"
-  }, title), /*#__PURE__*/React.createElement("p", {
-    className: "text-sm text-zinc-400 leading-relaxed"
-  }, copy))))))), /*#__PURE__*/React.createElement("footer", {
-    className: "relative z-10 bg-[#08080a] border-t border-white/10 px-6 py-8 text-center font-mono text-xs text-zinc-400"
-  }, "© 2026 SAVEWAVE · v", appVersion, " · RUST CORE ·", ' ', /*#__PURE__*/React.createElement("a", {
-    className: "text-white hover:opacity-80 transition-opacity",
-    href: releaseNotesUrl
-  }, "RELEASE NOTES"), " ·", ' ', /*#__PURE__*/React.createElement("a", {
-    className: "text-white hover:opacity-80 transition-opacity",
+    className: "sw-sources-copy sw-reveal"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "sw-kicker"
+  }, "PLAYS WELL WITH ", /*#__PURE__*/React.createElement("span", null, " / 03")), /*#__PURE__*/React.createElement("h2", null, "One place.", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "Lots to love.")), /*#__PURE__*/React.createElement("p", null, "From a favorite video to a track you want to revisit, start with a supported link."), /*#__PURE__*/React.createElement("a", {
+    href: "#download",
+    className: "sw-text-link"
+  }, "LET?S GET STARTED ?")), /*#__PURE__*/React.createElement("div", {
+    className: "sw-source-grid sw-reveal"
+  }, PLATFORMS.map(p => /*#__PURE__*/React.createElement("div", {
+    className: "sw-source",
+    key: p.name
+  }, /*#__PURE__*/React.createElement(OfficialIcon, {
+    name: p.name
+  }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, p.label), /*#__PURE__*/React.createElement("small", null, p.capability)), /*#__PURE__*/React.createElement("span", null, "?"))))), /*#__PURE__*/React.createElement("section", {
+    className: "sw-download sw-section",
+    id: "download"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "sw-download-inner sw-reveal"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "sw-kicker"
+  }, "READY WHEN YOU ARE ", /*#__PURE__*/React.createElement("span", null, "?")), /*#__PURE__*/React.createElement("h2", null, "Find it.", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "Keep it.")), /*#__PURE__*/React.createElement("p", null, "For Windows and Android. Free to use."), /*#__PURE__*/React.createElement("div", {
+    className: "sw-download-actions"
+  }, /*#__PURE__*/React.createElement("a", {
+    className: "sw-download-button",
+    href: release.windowsDownloadUrl
+  }, /*#__PURE__*/React.createElement("span", null, "?"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Download for Windows"), /*#__PURE__*/React.createElement("small", null, "WINDOWS 10 / 11 ? X64")), /*#__PURE__*/React.createElement("b", null, "?")), /*#__PURE__*/React.createElement("a", {
+    className: "sw-download-button alt",
+    href: release.androidDownloadUrl
+  }, /*#__PURE__*/React.createElement("span", null, "?"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Download for Android"), /*#__PURE__*/React.createElement("small", null, "ANDROID 10+ ? ARM64")), /*#__PURE__*/React.createElement("b", null, "?"))), /*#__PURE__*/React.createElement("div", {
+    className: "sw-download-foot"
+  }, "v", release.version, " ", /*#__PURE__*/React.createElement("span", null, "?"), " ", /*#__PURE__*/React.createElement("a", {
+    href: release.changelogUrl
+  }, "RELEASE NOTES ?"))))), /*#__PURE__*/React.createElement("footer", {
+    className: "sw-footer"
+  }, /*#__PURE__*/React.createElement("a", {
+    className: "sw-brand",
+    href: "#top"
+  }, /*#__PURE__*/React.createElement("img", {
+    src: "savewave-dark.png",
+    alt: ""
+  }), /*#__PURE__*/React.createElement("span", null, "savewave", /*#__PURE__*/React.createElement("span", {
+    className: "sw-brand-dot"
+  }, "."))), /*#__PURE__*/React.createElement("span", null, "MADE FOR KEEPING."), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("a", {
     href: "https://github.com/kuberbassi/savewave"
-  }, "GITHUB"), " ·", ' ', /*#__PURE__*/React.createElement("a", {
-    className: "text-white hover:opacity-80 transition-opacity",
+  }, "GITHUB ?"), /*#__PURE__*/React.createElement("a", {
     href: "https://kuberbassi.com"
-  }, "KUBERBASSI.COM")));
+  }, "KUBER BASSI ?"))));
 };
 ReactDOM.createRoot(document.getElementById('root')).render(/*#__PURE__*/React.createElement(LandingPage, null));

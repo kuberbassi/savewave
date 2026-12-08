@@ -9,142 +9,43 @@ const OfficialIcon = ({ name }) => {
   return <svg {...props} fill="none" stroke="currentColor" strokeWidth="2"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z" /><path d="M13 2v7h7" /></svg>;
 };
 
-const DownloadButton = ({ href, label, detail, primary = false }) => (
-  <a className={`landing-download btn-chamfer ${primary ? 'is-primary' : ''}`} href={href}>
-    <span>{label}</span><small>{detail}</small>
-  </a>
-);
-
 const LandingPage = () => {
-  const [windowsUrl, setWindowsUrl] = React.useState(RELEASE_PAGE);
-  const [androidUrl, setAndroidUrl] = React.useState(RELEASE_PAGE);
-  const [releaseNotesUrl, setReleaseNotesUrl] = React.useState(RELEASE_PAGE);
-  const [appVersion, setAppVersion] = React.useState(BUNDLED_VERSION);
-
+  const [release, setRelease] = React.useState({ version: BUNDLED_VERSION, windowsDownloadUrl: RELEASE_PAGE, androidDownloadUrl: RELEASE_PAGE, changelogUrl: RELEASE_PAGE });
   React.useEffect(() => {
-    fetch('/client-version.json', { cache: 'no-store' })
-      .then((response) => (response.ok ? response.json() : Promise.reject()))
-      .then((release) => {
-        const downloadUrl = release.windowsDownloadUrl || release.downloadUrl;
-        if (typeof downloadUrl === 'string' && downloadUrl.startsWith('https://github.com/')) setWindowsUrl(downloadUrl);
-        if (typeof release.androidDownloadUrl === 'string' && release.androidDownloadUrl.startsWith('https://github.com/')) setAndroidUrl(release.androidDownloadUrl);
-        if (typeof release.changelogUrl === 'string' && release.changelogUrl.startsWith('https://github.com/')) setReleaseNotesUrl(release.changelogUrl);
-        if (/^\d+\.\d+\.\d+$/.test(release.version)) setAppVersion(release.version);
-      })
-      .catch(() => {});
+    fetch('/client-version.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject()).then(data => {
+      const safe = (url) => typeof url === 'string' && url.startsWith('https://github.com/') ? url : RELEASE_PAGE;
+      setRelease({ version: /^\d+\.\d+\.\d+$/.test(data.version) ? data.version : BUNDLED_VERSION, windowsDownloadUrl: safe(data.windowsDownloadUrl || data.downloadUrl), androidDownloadUrl: safe(data.androidDownloadUrl), changelogUrl: safe(data.changelogUrl) });
+    }).catch(() => {});
   }, []);
-
-  return (
-    <div className="landing-page relative z-10 min-h-screen flex flex-col">
-      <div className="rig-scanlines-bg"></div>
-
-      <nav className="relative z-20 border-b border-black/20 px-4 sm:px-6 md:px-12 py-4 md:py-5 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <img src="savewave-dark.png" className="w-9 h-9 squircle-logo" alt="Savewave" width="36" height="36" />
-          <span className="font-bold tracking-tighter text-xl text-black">SAVEWAVE</span>
-          <span className="hidden sm:inline-block font-mono text-[10px] font-bold tracking-widest bg-black/15 text-black px-2 py-0.5">v{appVersion} · RUST CORE</span>
+  return <div className="sw-site">
+    <header className="sw-header"><a className="sw-brand" href="#top"><img src="savewave-dark.png" alt="" /><span>savewave<span className="sw-brand-dot">.</span></span></a><nav aria-label="Main navigation"><a href="#how">How it works</a><a href="#sources">Sources</a><a className="sw-nav-cta" href="#download">Get Savewave <span>?</span></a></nav></header>
+    <main id="top">
+      <section className="sw-hero">
+        <div className="sw-hero-glow" aria-hidden="true"></div>
+        <div className="sw-hero-copy"><div className="sw-eyebrow sw-enter"><span className="sw-dot"></span> YOUR MEDIA, IN YOUR HANDS <span className="sw-eyebrow-line"></span> 01 / 03</div>
+          <h1 className="sw-title sw-enter">Keep the<br/><em>good stuff.</em></h1>
+          <p className="sw-intro sw-enter">A little space for everything worth keeping. Save video and audio from the links you love, right to your device.</p>
+          <div className="sw-actions sw-enter"><a className="sw-primary" href="#download">Get Savewave <span>?</span></a><a className="sw-secondary" href="#how">See how it works <span>?</span></a></div>
+          <div className="sw-hero-note sw-enter"><span>?</span> FREE &amp; OPEN SOURCE <i></i> WINDOWS + ANDROID</div>
         </div>
-        <div className="flex items-center gap-3">
-          <a href={releaseNotesUrl} target="_blank" rel="noopener noreferrer" className="hidden md:inline-block font-mono text-xs font-bold tracking-wider text-black/80 hover:text-black px-3 py-2">
-            RELEASE NOTES
-          </a>
-          <a href="#download" className="btn-chamfer bg-[#0d0d0e] text-white font-mono text-xs font-bold tracking-wider px-6 py-3">
-            GET THE APP
-          </a>
+        <div className="sw-art sw-enter" aria-label="Illustration of a media link being saved">
+          <div className="sw-orbit sw-orbit-one"></div><div className="sw-orbit sw-orbit-two"></div><div className="sw-orbit sw-orbit-three"></div>
+          <div className="sw-disc"><div className="sw-disc-inner"><img src="savewave-dark.png" alt="" /></div></div>
+          <div className="sw-float sw-float-top"><span className="sw-float-icon">?</span><span><small>YOUR LINK</small><strong>Ready when you are</strong></span></div>
+          <div className="sw-float sw-float-bottom"><span className="sw-check">?</span><span><small>ALL YOURS</small><strong>Saved to your device</strong></span></div>
+          <span className="sw-art-label">A LITTLE LESS SCROLLING<br/>A LITTLE MORE KEEPING.</span>
+          <span className="sw-spark sw-spark-one">?</span><span className="sw-spark sw-spark-two">?</span>
         </div>
-      </nav>
-
-      <main className="relative z-10 flex-1">
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-12 md:pt-20 pb-14 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          <div className="lg:col-span-6">
-            <div className="inline-flex items-center gap-2 font-mono text-[11px] font-bold tracking-widest text-black/80 bg-black/10 px-3 py-1 mb-5">
-              <span className="w-2 h-2 rounded-full bg-black"></span>
-              RUST CORE · TAURI V2 · NATIVE KOTLIN
-            </div>
-            <h1 className="text-5xl md:text-6xl font-bold tracking-tight text-black leading-tight mb-6">
-              Save media,<br /> simply.
-            </h1>
-            <p className="text-lg md:text-xl text-black/90 leading-relaxed max-w-xl mb-8">
-              Download the native app for Windows or Android. Paste or share a supported link and save media directly to your device.
-            </p>
-            <div id="download" className="landing-downloads">
-              <DownloadButton href={windowsUrl} label="DOWNLOAD FOR WINDOWS" detail={`v${appVersion} · TAURI V2 EXE`} primary />
-              <DownloadButton href={androidUrl} label="DOWNLOAD FOR ANDROID" detail={`v${appVersion} · KOTLIN ARM64 APK`} />
-            </div>
-            <div className="flex flex-wrap items-center gap-4 mt-4 font-mono text-[10px] text-black/75">
-              <span>Windows 10/11 · Android 10+</span>
-              <a href={releaseNotesUrl} target="_blank" rel="noopener noreferrer" className="underline font-bold text-black hover:opacity-80">
-                Release notes
-              </a>
-            </div>
-          </div>
-
-          <div className="lg:col-span-6 paper-dark-texture border border-white/15 p-5 md:p-7 shadow-2xl btn-chamfer">
-            <div className="flex justify-between items-center mb-6">
-              <span className="font-mono text-[10px] tracking-widest text-[#e03d27] font-bold border border-[#e03d27]/40 px-2.5 py-1">SUPPORTED SOURCES</span>
-              <span className="font-mono text-[10px] text-emerald-400 font-bold">AUTO DETECT · LOCAL</span>
-            </div>
-            <div className="platform-grid mb-6">
-              {PLATFORMS.map(({ name, label, capability }) => (
-                <div className="platform-card card-hover-lift" key={name}>
-                  <OfficialIcon name={name} />
-                  <strong className="font-mono text-[10px] text-white">{label}</strong>
-                  <small className="font-mono text-[11px] text-zinc-400 tracking-wide mt-1">{capability}</small>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="paper-dark-texture text-white border-b border-white/10">
-          <div className="max-w-6xl mx-auto px-6 py-10 grid grid-cols-1 sm:grid-cols-3 gap-8 text-center">
-            {[
-              ['01', 'INSTALL', 'Install the native Rust-powered Windows or Android app once.'],
-              ['02', 'PASTE OR SHARE', 'Paste any link or share directly from YouTube, Spotify, or Instagram.'],
-              ['03', 'SAVE', 'Preview and save best available video, audio, or direct media locally.'],
-            ].map(([n, t, d]) => (
-              <div key={n}>
-                <span className="font-mono text-[#e03d27] text-xs">{n}</span>
-                <h2 className="font-mono font-bold tracking-widest my-2">{t}</h2>
-                <p className="text-zinc-400 text-sm">{d}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="paper-dark-texture text-white border-t border-white/10 px-5 py-14">
-          <div className="max-w-6xl mx-auto">
-            <div className="text-center mb-8">
-              <span className="font-mono text-[10px] tracking-widest text-[#e03d27]">PRIVACY BY ARCHITECTURE</span>
-              <h2 className="text-3xl font-bold mt-2">Your media never touches a server.</h2>
-            </div>
-            <div className="privacy-grid">
-              {[
-                ['RUST CORE ENGINE', 'Source detection, Spotify Matcher v2, and URL safety run natively in Rust on your device.'],
-                ['AUTO-UPDATING YT-DLP', 'Both Windows and Android silently update yt-dlp every 24h in the background.'],
-                ['DIRECT MEDIA SUPPORT', 'Direct .mp4, .mp3, .png, .jpg, and .webp links stream natively without extra hops.'],
-                ['ON-DEVICE INSTAGRAM AUTH', 'If Instagram asks for login on a Reel, cookies stay strictly on your device.'],
-                ['NO ACCOUNTS OR CLOUD', 'Zero user database, zero telemetry, zero remote download history.'],
-                ['OPEN SOURCE & VERIFIED', 'GitHub Releases with SHA-256 checksum verification for Windows updates.'],
-              ].map(([title, copy]) => (
-                <article className="privacy-card" key={title}>
-                  <h3 className="font-mono text-xs font-bold tracking-wider text-white mb-3">{title}</h3>
-                  <p className="text-sm text-zinc-400 leading-relaxed">{copy}</p>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
-      </main>
-
-      <footer className="relative z-10 bg-[#08080a] border-t border-white/10 px-6 py-8 text-center font-mono text-xs text-zinc-400">
-        © 2026 SAVEWAVE · v{appVersion} · RUST CORE ·{' '}
-        <a className="text-white hover:opacity-80 transition-opacity" href={releaseNotesUrl}>RELEASE NOTES</a> ·{' '}
-        <a className="text-white hover:opacity-80 transition-opacity" href="https://github.com/kuberbassi/savewave">GITHUB</a> ·{' '}
-        <a className="text-white hover:opacity-80 transition-opacity" href="https://kuberbassi.com">KUBERBASSI.COM</a>
-      </footer>
-    </div>
-  );
+        <div className="sw-hero-bottom"><span>MADE FOR THE MOMENTS YOU WANT TO KEEP</span><span>SCROLL TO EXPLORE ?</span></div>
+      </section>
+      <div className="sw-ribbon" aria-hidden="true"><div>GOOD FINDS DESERVE A HOME <span>?</span> SAVE IT FOR LATER <span>?</span> GOOD FINDS DESERVE A HOME <span>?</span> SAVE IT FOR LATER <span>?</span></div></div>
+      <section className="sw-how sw-section" id="how"><div className="sw-section-head sw-reveal"><div><div className="sw-kicker">THE SHORT VERSION <span> / 02</span></div><h2>Three steps.<br/><em>That's it.</em></h2></div><p>No complicated setup. Just the link and a place to keep it.</p></div>
+        <div className="sw-steps">{[['01','Find it.','Copy a supported link or share it to Savewave.','?'],['02','Preview it.','Choose video or audio and see what you?re saving.','?'],['03','Keep it.','Save it directly to your device, ready for later.','?']].map(([n,t,d,icon]) => <article className="sw-step sw-reveal" key={n}><div className="sw-step-top"><span>{n} / 03</span><span>{icon}</span></div><div><h3>{t}</h3><p>{d}</p></div></article>)}</div>
+      </section>
+      <section className="sw-sources sw-section" id="sources"><div className="sw-sources-copy sw-reveal"><div className="sw-kicker">PLAYS WELL WITH <span> / 03</span></div><h2>One place.<br/><em>Lots to love.</em></h2><p>From a favorite video to a track you want to revisit, start with a supported link.</p><a href="#download" className="sw-text-link">LET?S GET STARTED ?</a></div><div className="sw-source-grid sw-reveal">{PLATFORMS.map(p => <div className="sw-source" key={p.name}><OfficialIcon name={p.name}/><div><strong>{p.label}</strong><small>{p.capability}</small></div><span>?</span></div>)}</div></section>
+      <section className="sw-download sw-section" id="download"><div className="sw-download-inner sw-reveal"><div className="sw-kicker">READY WHEN YOU ARE <span>?</span></div><h2>Find it.<br/><em>Keep it.</em></h2><p>For Windows and Android. Free to use.</p><div className="sw-download-actions"><a className="sw-download-button" href={release.windowsDownloadUrl}><span>?</span><div><strong>Download for Windows</strong><small>WINDOWS 10 / 11 ? X64</small></div><b>?</b></a><a className="sw-download-button alt" href={release.androidDownloadUrl}><span>?</span><div><strong>Download for Android</strong><small>ANDROID 10+ ? ARM64</small></div><b>?</b></a></div><div className="sw-download-foot">v{release.version} <span>?</span> <a href={release.changelogUrl}>RELEASE NOTES ?</a></div></div></section>
+    </main><footer className="sw-footer"><a className="sw-brand" href="#top"><img src="savewave-dark.png" alt=""/><span>savewave<span className="sw-brand-dot">.</span></span></a><span>MADE FOR KEEPING.</span><div><a href="https://github.com/kuberbassi/savewave">GITHUB ?</a><a href="https://kuberbassi.com">KUBER BASSI ?</a></div></footer>
+  </div>;
 };
 
 ReactDOM.createRoot(document.getElementById('root')).render(<LandingPage />);

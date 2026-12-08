@@ -25,6 +25,7 @@ module.exports = [
       'public/app.js',
       'public/core.js',
       'public/landing.js',
+      'public/landing-motion.js',
       'public/dist.css',
       'public/vendor/**',
       'assets/binaries/**',
