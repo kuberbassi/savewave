@@ -77,7 +77,6 @@ import com.kuberbassi.savewave.ui.theme.DirectSilver
 import com.kuberbassi.savewave.ui.theme.FacebookBlue
 import com.kuberbassi.savewave.ui.theme.InkBlack
 import com.kuberbassi.savewave.ui.theme.InstagramPink
-import com.kuberbassi.savewave.ui.theme.JetBrainsMono
 import com.kuberbassi.savewave.ui.theme.PanelDark
 import com.kuberbassi.savewave.ui.theme.PanelCard
 import com.kuberbassi.savewave.ui.theme.SoundCloudOrange
@@ -327,7 +326,7 @@ fun RigMarqueeBar(
                             Text(
                                 text = label,
                                 color = Color.White,
-                                fontFamily = JetBrainsMono,
+                                fontFamily = SpaceGrotesk,
                                 fontWeight = FontWeight.Medium,
                                 fontSize = 11.sp,
                                 letterSpacing = 1.6.sp,
@@ -337,7 +336,7 @@ fun RigMarqueeBar(
                             Text(
                                 text = "•",
                                 color = TextSecondary,
-                                fontFamily = JetBrainsMono,
+                                fontFamily = SpaceGrotesk,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(horizontal = 20.dp),
@@ -559,7 +558,7 @@ fun BrutalistModal(
                     Text(
                         text = title.uppercase(),
                         color = BrandRed,
-                        fontFamily = JetBrainsMono,
+                        fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         letterSpacing = 0.8.sp,
@@ -597,7 +596,7 @@ fun BrutalistModal(
                             Text(
                                 text = primaryLabel!!,
                                 color = Color.White,
-                                fontFamily = JetBrainsMono,
+                                fontFamily = SpaceGrotesk,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                                 letterSpacing = 0.2.sp,
@@ -614,7 +613,7 @@ fun BrutalistModal(
                             Text(
                                 text = secondaryLabel!!,
                                 color = Color.White,
-                                fontFamily = JetBrainsMono,
+                                fontFamily = SpaceGrotesk,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                                 letterSpacing = 0.2.sp,
@@ -634,7 +633,7 @@ fun BrutalistModal(
                         Text(
                             text = primaryLabel!!,
                             color = Color.White,
-                            fontFamily = JetBrainsMono,
+                            fontFamily = SpaceGrotesk,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
                             letterSpacing = 0.8.sp,
@@ -652,7 +651,7 @@ fun BrutalistModal(
                     Text(
                         text = if (hasPrimary) "LATER" else "OK",
                         color = Color.White,
-                        fontFamily = JetBrainsMono,
+                        fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
                         letterSpacing = 1.sp,

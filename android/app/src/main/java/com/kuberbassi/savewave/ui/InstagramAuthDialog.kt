@@ -35,7 +35,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.kuberbassi.savewave.ui.components.PulsingDot
 import com.kuberbassi.savewave.ui.components.SlimProgressBar
 import com.kuberbassi.savewave.ui.theme.BrandRed
-import com.kuberbassi.savewave.ui.theme.JetBrainsMono
+import com.kuberbassi.savewave.ui.theme.SpaceGrotesk
 import com.kuberbassi.savewave.ui.theme.PanelDark
 import java.io.File
 
@@ -76,7 +76,7 @@ fun InstagramAuthDialog(
                     Text(
                         text = "INSTAGRAM LOGIN",
                         color = Color.White,
-                        fontFamily = JetBrainsMono,
+                        fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         letterSpacing = 0.5.sp,
@@ -93,7 +93,7 @@ fun InstagramAuthDialog(
                     Text(
                         text = "CLOSE",
                         color = Color.White,
-                        fontFamily = JetBrainsMono,
+                        fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         letterSpacing = 0.3.sp,

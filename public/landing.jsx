@@ -22,7 +22,7 @@ const LandingPage = () => {
     }).catch(() => {});
   }, []);
   return <div className="sw-site" id="top">
-    <div className="sw-header-slot"><header className={`sw-header ${compactHeader ? 'is-compact' : ''}`}><a className="sw-brand" href="#top" aria-label={compactHeader ? 'Savewave, back to top' : 'Savewave home'}><img src="savewave-dark.png" alt="" /><span>savewave<span className="sw-brand-dot">.</span></span></a><nav aria-label="Main navigation" aria-hidden={compactHeader}><a href="#how" tabIndex={compactHeader ? -1 : undefined}>How it works</a><a href="#sources" tabIndex={compactHeader ? -1 : undefined}>Sources</a><a className="sw-nav-cta" href="#download" tabIndex={compactHeader ? -1 : undefined}>Get Savewave <Icon name="arrow-up-right" /></a></nav></header></div>
+    <div className="sw-header-slot"><header className={`sw-header ${compactHeader ? 'is-compact' : ''}`}><a className="sw-brand" href="#top" aria-label={compactHeader ? 'Savewave, back to top' : 'Savewave home'}><img src="savewave-dark.png" alt="" /><span>savewave<span className="sw-brand-dot">.</span></span></a><nav aria-label="Main navigation" aria-hidden={compactHeader}><a href="#how" tabIndex={compactHeader ? -1 : undefined}>How it works</a><a href="#sources" tabIndex={compactHeader ? -1 : undefined}>Sources</a><a className="sw-nav-cta" href="#download" tabIndex={compactHeader ? -1 : undefined}><span className="sw-nav-label">Get Savewave</span><Icon name="arrow-up-right" /></a></nav></header></div>
     <main>
       <section className="sw-hero">
         <div className="sw-hero-glow" aria-hidden="true"></div>

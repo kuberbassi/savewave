@@ -98,7 +98,9 @@ const LandingPage = () => {
     className: "sw-nav-cta",
     href: "#download",
     tabIndex: compactHeader ? -1 : undefined
-  }, "Get Savewave ", /*#__PURE__*/React.createElement(Icon, {
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "sw-nav-label"
+  }, "Get Savewave"), /*#__PURE__*/React.createElement(Icon, {
     name: "arrow-up-right"
   }))))), /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement("section", {
     className: "sw-hero"
