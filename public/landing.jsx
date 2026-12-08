@@ -7,6 +7,13 @@ const sourceIcons = { YOUTUBE: 'youtube-logo', INSTAGRAM: 'instagram-logo', SPOT
 const LandingPage = () => {
   const year = new Date().getFullYear();
   const copyrightYear = year > 2026 ? `2026-${String(year).slice(-2)}` : '2026';
+  const [compactHeader, setCompactHeader] = React.useState(false);
+  React.useEffect(() => {
+    const updateHeader = () => setCompactHeader(current => current ? window.scrollY > 24 : window.scrollY > 80);
+    updateHeader();
+    window.addEventListener('scroll', updateHeader, { passive: true });
+    return () => window.removeEventListener('scroll', updateHeader);
+  }, []);
   const [release, setRelease] = React.useState({ version: BUNDLED_VERSION, windowsDownloadUrl: RELEASE_PAGE, androidDownloadUrl: RELEASE_PAGE, changelogUrl: RELEASE_PAGE });
   React.useEffect(() => {
     fetch('client-version.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject()).then(data => {
@@ -14,9 +21,9 @@ const LandingPage = () => {
       setRelease({ version: /^\d+\.\d+\.\d+$/.test(data.version) ? data.version : BUNDLED_VERSION, windowsDownloadUrl: safe(data.windowsDownloadUrl || data.downloadUrl), androidDownloadUrl: safe(data.androidDownloadUrl), changelogUrl: safe(data.changelogUrl) });
     }).catch(() => {});
   }, []);
-  return <div className="sw-site">
-    <header className="sw-header"><a className="sw-brand" href="#top"><img src="savewave-dark.png" alt="" /><span>savewave<span className="sw-brand-dot">.</span></span></a><nav aria-label="Main navigation"><a href="#how">How it works</a><a href="#sources">Sources</a><a className="sw-nav-cta" href="#download">Get Savewave <Icon name="arrow-up-right" /></a></nav></header>
-    <main id="top">
+  return <div className="sw-site" id="top">
+    <div className="sw-header-slot"><header className={`sw-header ${compactHeader ? 'is-compact' : ''}`}><a className="sw-brand" href="#top" aria-label={compactHeader ? 'Savewave, back to top' : 'Savewave home'}><img src="savewave-dark.png" alt="" /><span>savewave<span className="sw-brand-dot">.</span></span></a><nav aria-label="Main navigation" aria-hidden={compactHeader}><a href="#how" tabIndex={compactHeader ? -1 : undefined}>How it works</a><a href="#sources" tabIndex={compactHeader ? -1 : undefined}>Sources</a><a className="sw-nav-cta" href="#download" tabIndex={compactHeader ? -1 : undefined}>Get Savewave <Icon name="arrow-up-right" /></a></nav></header></div>
+    <main>
       <section className="sw-hero">
         <div className="sw-hero-glow" aria-hidden="true"></div>
         <div className="sw-hero-copy">

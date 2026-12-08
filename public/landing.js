@@ -41,6 +41,15 @@ const sourceIcons = {
 const LandingPage = () => {
   const year = new Date().getFullYear();
   const copyrightYear = year > 2026 ? `2026-${String(year).slice(-2)}` : '2026';
+  const [compactHeader, setCompactHeader] = React.useState(false);
+  React.useEffect(() => {
+    const updateHeader = () => setCompactHeader(current => current ? window.scrollY > 24 : window.scrollY > 80);
+    updateHeader();
+    window.addEventListener('scroll', updateHeader, {
+      passive: true
+    });
+    return () => window.removeEventListener('scroll', updateHeader);
+  }, []);
   const [release, setRelease] = React.useState({
     version: BUNDLED_VERSION,
     windowsDownloadUrl: RELEASE_PAGE,
@@ -61,31 +70,37 @@ const LandingPage = () => {
     }).catch(() => {});
   }, []);
   return /*#__PURE__*/React.createElement("div", {
-    className: "sw-site"
+    className: "sw-site",
+    id: "top"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "sw-header-slot"
   }, /*#__PURE__*/React.createElement("header", {
-    className: "sw-header"
+    className: `sw-header ${compactHeader ? 'is-compact' : ''}`
   }, /*#__PURE__*/React.createElement("a", {
     className: "sw-brand",
-    href: "#top"
+    href: "#top",
+    "aria-label": compactHeader ? 'Savewave, back to top' : 'Savewave home'
   }, /*#__PURE__*/React.createElement("img", {
     src: "savewave-dark.png",
     alt: ""
   }), /*#__PURE__*/React.createElement("span", null, "savewave", /*#__PURE__*/React.createElement("span", {
     className: "sw-brand-dot"
   }, "."))), /*#__PURE__*/React.createElement("nav", {
-    "aria-label": "Main navigation"
+    "aria-label": "Main navigation",
+    "aria-hidden": compactHeader
   }, /*#__PURE__*/React.createElement("a", {
-    href: "#how"
+    href: "#how",
+    tabIndex: compactHeader ? -1 : undefined
   }, "How it works"), /*#__PURE__*/React.createElement("a", {
-    href: "#sources"
+    href: "#sources",
+    tabIndex: compactHeader ? -1 : undefined
   }, "Sources"), /*#__PURE__*/React.createElement("a", {
     className: "sw-nav-cta",
-    href: "#download"
+    href: "#download",
+    tabIndex: compactHeader ? -1 : undefined
   }, "Get Savewave ", /*#__PURE__*/React.createElement(Icon, {
     name: "arrow-up-right"
-  })))), /*#__PURE__*/React.createElement("main", {
-    id: "top"
-  }, /*#__PURE__*/React.createElement("section", {
+  }))))), /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement("section", {
     className: "sw-hero"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sw-hero-glow",
