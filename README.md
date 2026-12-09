@@ -74,6 +74,10 @@ The Rust core provides source validation, Spotify resolution and matching, commo
 - No Savewave account is required.
 - Source sites and, for Spotify matching, metadata and catalog services receive requests from your device. Instagram authentication may store a local session when used.
 
+## Third-party distribution
+
+Windows release preparation copies a binary supplied by `ffmpeg-static` alongside yt-dlp. Those binaries have their own licenses and corresponding-source and notice requirements; the root project license does not replace them. Before distributing a release, verify the exact binaries and build configuration, include the required third-party notices, and provide the corresponding source where required. Android uses its own packaged extraction components, whose terms also need review.
+
 ## Development
 
 **Stack:** Rust core · Tauri and React on Windows · Kotlin and Compose on Android
