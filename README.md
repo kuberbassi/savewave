@@ -13,7 +13,7 @@
 
   ![Windows](https://img.shields.io/badge/Windows-10%2F11-333333?style=flat-square)
   ![Android](https://img.shields.io/badge/Android-10%2B-333333?style=flat-square&logo=android)
-  ![License](https://img.shields.io/badge/License-MIT-333333?style=flat-square)
+  ![License](https://img.shields.io/badge/License-GPL--3.0--only-333333?style=flat-square)
 </div>
 
 ---
@@ -111,4 +111,7 @@ To release, update `RELEASE_NOTES.md` and the version in `package.json`, `Cargo.
 
 ---
 
-[MIT License](LICENSE) · Made by [Kuber Bassi](https://kuberbassi.com/)
+[GPL-3.0-only](LICENSE) · Made by [Kuber Bassi](https://kuberbassi.com/)
+
+
+Copyright © 2026 Kuber Bassi. Original project source code is licensed under the [GNU General Public License v3.0 only](LICENSE). Third-party components and assets retain their own licenses and notices.
