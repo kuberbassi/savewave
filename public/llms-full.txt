@@ -2,33 +2,27 @@
 
 ## Overview
 
-Savewave is a privacy-first local media downloader using the Paste → Resolve → Preview → Save workflow. The GitHub Pages deployment (https://savewave.kuberbassi.com/) is a lightweight installation landing page. All public-media extraction runs locally on user devices via `yt-dlp` and `FFmpeg`.
+Savewave is a Rust-powered media saving application for Windows and Android. The website at https://savewave.kuberbassi.com/ provides downloads and information; media extraction takes place in the installed apps. Users paste a link or share one to Android, resolve and preview metadata, choose audio or video where supported, and save the result locally.
 
-## Architecture & Surface
+## Sources
 
-- **Shared Core**: TypeScript core handles URL source detection, capability gates, error normalization, quality policies, Spotify match scoring, and local IndexedDB history.
-- **Desktop Client**: Tauri 2 application (Rust + WebView) running bundled `yt-dlp` and `FFmpeg` sidecars in isolated temporary jobs.
-- **Android Client**: Native Android app (Kotlin) for Android 10+ with scoped `MediaStore` saving into `Downloads/Savewave`.
-- **Supported Platforms**: Public YouTube, Instagram Reels, Threads, SoundCloud, Direct Links, and Spotify Smart Match metadata. Instagram posts and Stories, Facebook, and X (Twitter) are not currently supported.
-- **Restrictions**: Private, login-gated, cookie-only, paid, and DRM-protected media are not supported.
+The documented sources are YouTube videos and Shorts, Instagram Reels, SoundCloud audio, individual Spotify tracks through matching, and supported direct video, audio and image links. Instagram authentication may be required. Spotify audio is not downloaded from Spotify; the matcher finds an available YouTube recording. Availability depends on the source and region.
 
-## Privacy & Security
+## Spotify matching
 
-- **No Cloud Services**: Zero user accounts, zero remote databases, zero media cloud storage, and zero media proxies.
-- **On-Device Data**: Bounded download history remains local to the device and can be cleared at any time.
-- **Safe Execution**: Structured command arguments prevent shell injection. Updates are notification-only via `client-version.json` with explicit user consent.
+The shared Rust core obtains public Spotify track metadata, searches YouTube Music and checks Odesli catalog links. It normalizes and transliterates text, compares title, artist and available duration and album evidence, and rejects conflicting versions and other mismatches. A strong result can be selected automatically; two plausible results are presented for user choice; weak results can be rejected. The match is heuristic and depends on external services. Unit tests cover transliterated artist matching, a slowed-version conflict, a label upload and metadata parsing; they do not establish overall accuracy.
 
-## Developer & Creator Information
+## Quality and architecture
 
-- **Developer**: Kuber Bassi
-- **Personal Website**: https://kuberbassi.com/
-- **GitHub Profile**: https://github.com/kuberbassi
-- **LinkedIn Profile**: https://linkedin.com/in/kuberbassi
-- **Project Repository**: https://github.com/kuberbassi/savewave
+For yt-dlp sources, audio mode uses bestaudio/best and audio extraction. Video mode normally requests bestvideo+bestaudio/best, falling back to a combined format; Instagram Reels use best. Windows requests MP4 or MKV for merging, Android requests MP4. Direct media uses a direct download path. The actual format and quality depend on the source.
 
-## Canonical Links
+Windows uses Tauri and React with yt-dlp and FFmpeg sidecars. Android uses Kotlin and Compose, a JNI bridge to Rust, and a platform-specific download and storage engine. The shared Rust core handles source validation, Spotify resolution and matching, and shared models. The Android format policy is implemented separately.
+
+Processing and bounded history are local; source sites and matching services receive requests from the device. No Savewave account is required. Instagram authentication may store a local session when used.
+
+## Links
 
 - Website: https://savewave.kuberbassi.com/
-- Source Repository: https://github.com/kuberbassi/savewave
-- Latest Releases: https://github.com/kuberbassi/savewave/releases
-- Maintenance Guide: https://github.com/kuberbassi/savewave/blob/main/docs/MAINTENANCE.md
+- Repository and documentation: https://github.com/kuberbassi/savewave
+- Releases: https://github.com/kuberbassi/savewave/releases/latest
+- Developer: https://kuberbassi.com/

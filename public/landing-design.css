@@ -45,3 +45,6 @@
 .sw-header-slot .is-compact nav{opacity:0;visibility:hidden;pointer-events:none}
 @media(max-width:600px){.sw-header-slot{height:72px}.sw-header-slot .sw-header{height:72px}.sw-header-slot .sw-header.is-compact{height:56px;width:180px}.sw-header-slot .sw-brand{left:6%}}
 @media(prefers-reduced-motion:reduce){.sw-header-slot .sw-header,.sw-header-slot .sw-brand,.sw-header-slot .sw-brand img,.sw-header-slot nav{transition:none!important}}
+
+/* Architecture section */
+.sw-technology{background:#f3eee5}.sw-technology .sw-step p{max-width:none}.sw-tech-link{display:inline-flex;align-items:center;gap:8px;color:#5c3029;font-size:12px;letter-spacing:0;text-transform:none}.sw-tech-link .sw-icon{width:15px;height:15px}

@@ -5,7 +5,7 @@
 
   **Save media, simply.**
 
-  Paste or share a link. Preview it. Save it to your device.
+  A Rust-powered media saving app for Windows and Android. Paste or share a link, preview the result, and save it locally.
 
   **Built with Rust and yt-dlp** · Windows and Android
 
@@ -34,17 +34,45 @@
 | Spotify | Track matching to available audio |
 | Direct links | Supported video, audio and image files |
 
-## Under the hood
+## How it works
 
-- **Automatic quality:** yt-dlp selects the best available format for the source and your chosen mode.
-- **Spotify matching:** a Rust matcher uses track metadata to find available audio from other sources.
-- **Shared core:** Rust powers both apps, with Tauri and React on Windows and Kotlin and Compose on Android.
+1. **Identify the link.** Savewave detects the source and checks the link. On Android you can also share a link into the app.
+2. **Resolve and preview.** The app retrieves metadata for supported media. Spotify track links take a different path: Savewave uses the track metadata to find an available YouTube recording, rather than downloading audio from Spotify.
+3. **Choose and save.** Pick audio or video where supported. yt-dlp selects an available format, and the app saves the result to your device. Direct media files use a direct download path.
+
+### Spotify matching
+
+The shared Rust matcher reads an individual Spotify track's public metadata and searches YouTube Music, alongside an Odesli cross-platform lookup. It normalizes text and transliterates names where useful, then compares titles, artists, duration and album information when available. It also considers recording identifiers and catalog links. Version conflicts, such as a slowed or sped-up result for an original track, and other mismatches can reject a candidate.
+
+The resolver can select a sufficiently strong match, ask you to choose between two plausible recordings, or report that it could not find a confident match. Matching is heuristic, depends on external metadata and availability, and is not guaranteed to identify every recording correctly. On Windows, eligible same-recording alternatives can be retried after certain download failures.
+
+The Rust unit tests include transliterated artist matching, rejecting a slowed version, and matching a label upload; metadata parsing has a separate test. They exercise specific cases, not an overall accuracy guarantee. Run `cargo test -p savewave-core` to run the core tests. A network-dependent exploratory benchmark is available with `npm run test:spotify-rust`; its output is not a published performance or accuracy result.
+
+### Automatic quality
+
+For supported yt-dlp sources, audio mode uses `bestaudio/best` and extracts the best available audio format. Video mode generally requests `bestvideo+bestaudio/best`: separate best video and audio streams when available, falling back to a combined format. Windows asks yt-dlp to merge into MP4 or MKV; Android requests MP4. Instagram Reels use the combined `best` format. Actual quality, format and availability depend on the source and extraction tools. Direct media links are downloaded as files rather than going through this selection.
+
+### Architecture
+
+```mermaid
+flowchart LR
+    W["Windows: Tauri + React"] --> R["Shared Rust core"]
+    A["Android: Kotlin + Compose"] -->|"JNI bridge"| R
+    R --> S["Link validation and Spotify matching"]
+    W --> D["yt-dlp + FFmpeg sidecars"]
+    A --> E["Android download engine"]
+    E --> F["yt-dlp + FFmpeg"]
+    D --> O["Local files"]
+    F --> O
+```
+
+The Rust core provides source validation, Spotify resolution and matching, common models and other shared logic. Windows uses a Tauri shell with a React interface and native sidecar jobs. Android has a Kotlin/Compose interface, a JNI bridge to Rust and an Android-specific download and storage engine. Format selection is implemented separately on Android. The website is an installation landing page, not a web extraction service.
 
 ## Your data
 
 - Processing and download history stay on your device.
 - No Savewave account is required.
-- Source sites still receive your device's network requests.
+- Source sites and, for Spotify matching, metadata and catalog services receive requests from your device. Instagram authentication may store a local session when used.
 
 ## Development
 

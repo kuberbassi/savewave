@@ -113,7 +113,7 @@ const LandingPage = () => {
     className: "sw-title sw-enter"
   }, "Keep the", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "good stuff.")), /*#__PURE__*/React.createElement("p", {
     className: "sw-intro sw-enter"
-  }, "Save video and audio directly to your device. Powered by Rust and yt-dlp."), /*#__PURE__*/React.createElement("div", {
+  }, "A Rust-powered media saving app for Windows and Android. Preview a link, then save video or audio to your device."), /*#__PURE__*/React.createElement("div", {
     className: "sw-actions sw-enter"
   }, /*#__PURE__*/React.createElement("a", {
     className: "sw-primary",
@@ -170,9 +170,9 @@ const LandingPage = () => {
     id: "how"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sw-section-head sw-reveal"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", null, "Three steps.", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "That's it."))), /*#__PURE__*/React.createElement("p", null, "Choose video or audio. Savewave selects the best available quality.")), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", null, "Three steps.", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "That's it."))), /*#__PURE__*/React.createElement("p", null, "Savewave resolves your link, previews the result, and selects an available format for your chosen mode.")), /*#__PURE__*/React.createElement("div", {
     className: "sw-steps"
-  }, [['01', 'Find it.', 'Copy a link or share it to Savewave.', 'link-simple'], ['02', 'Preview it.', 'Choose video or audio.', 'play-circle'], ['03', 'Keep it.', 'Save it to your device.', 'download-simple']].map(([n, t, d, icon]) => /*#__PURE__*/React.createElement("article", {
+  }, [['01', 'Find it.', 'Copy a link or share it to Savewave.', 'link-simple'], ['02', 'Preview it.', 'Resolve the link and choose video or audio.', 'play-circle'], ['03', 'Keep it.', 'Save it to your device.', 'download-simple']].map(([n, t, d, icon]) => /*#__PURE__*/React.createElement("article", {
     className: "sw-step sw-reveal",
     key: n
   }, /*#__PURE__*/React.createElement("div", {
@@ -184,7 +184,7 @@ const LandingPage = () => {
     id: "sources"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sw-sources-copy sw-reveal"
-  }, /*#__PURE__*/React.createElement("h2", null, "One place.", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "Lots to love.")), /*#__PURE__*/React.createElement("p", null, "Save from supported platforms and direct links. Our Rust matcher finds available audio for Spotify tracks."), /*#__PURE__*/React.createElement("a", {
+  }, /*#__PURE__*/React.createElement("h2", null, "One place.", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "Lots to love.")), /*#__PURE__*/React.createElement("p", null, "Save from supported platforms and direct links. For Spotify tracks, the Rust matcher compares metadata with available YouTube recordings and asks when a choice is needed."), /*#__PURE__*/React.createElement("a", {
     href: "#download",
     className: "sw-text-link"
   }, "Get started")), /*#__PURE__*/React.createElement("div", {
@@ -195,6 +195,25 @@ const LandingPage = () => {
   }, /*#__PURE__*/React.createElement(Icon, {
     name: sourceIcons[p.name] || "file"
   }), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, p.label), /*#__PURE__*/React.createElement("small", null, p.capability)))))), /*#__PURE__*/React.createElement("section", {
+    className: "sw-how sw-section sw-technology",
+    id: "technology"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "sw-section-head sw-reveal"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", null, "Made to work", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "together."))), /*#__PURE__*/React.createElement("p", null, "Two apps, one shared Rust core. Built for your device, with the details handled locally.")), /*#__PURE__*/React.createElement("div", {
+    className: "sw-steps"
+  }, [['01', 'A smarter match.', 'Spotify track metadata is compared with YouTube Music results. If two recordings are plausible, you choose.', 'link-simple'], ['02', 'Quality, handled.', 'yt-dlp selects an available audio or video format, with a fallback when separate streams are unavailable.', 'play-circle'], ['03', 'Built for both.', 'Windows uses Tauri and React. Android uses Kotlin and Compose. Both share Rust matching and source logic.', 'download-simple']].map(([n, t, d, icon]) => /*#__PURE__*/React.createElement("article", {
+    className: "sw-step sw-reveal",
+    key: n
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "sw-step-top"
+  }, /*#__PURE__*/React.createElement("span", null, n), /*#__PURE__*/React.createElement(Icon, {
+    name: icon
+  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", null, t), /*#__PURE__*/React.createElement("p", null, d))))), /*#__PURE__*/React.createElement("a", {
+    className: "sw-text-link sw-tech-link",
+    href: "https://github.com/kuberbassi/savewave#how-it-works"
+  }, "Explore the architecture and matching details ", /*#__PURE__*/React.createElement(Icon, {
+    name: "arrow-up-right"
+  }))), /*#__PURE__*/React.createElement("section", {
     className: "sw-download sw-section",
     id: "download"
   }, /*#__PURE__*/React.createElement("div", {
