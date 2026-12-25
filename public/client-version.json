@@ -1,9 +1,9 @@
 {
-  "version": "2.0.5",
-  "downloadUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.5",
-  "windowsDownloadUrl": "https://github.com/kuberbassi/savewave/releases/download/v2.0.5/Savewave-2.0.5-windows-x64-setup.exe",
-  "androidDownloadUrl": "https://github.com/kuberbassi/savewave/releases/download/v2.0.5/Savewave-2.0.5-android-universal.apk",
-  "releaseUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.5",
-  "changelogUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.5",
+  "version": "2.0.6",
+  "downloadUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.6",
+  "windowsDownloadUrl": "https://github.com/kuberbassi/savewave/releases/download/v2.0.6/Savewave-2.0.6-windows-x64-setup.exe",
+  "androidDownloadUrl": "https://github.com/kuberbassi/savewave/releases/download/v2.0.6/Savewave-2.0.6-android-universal.apk",
+  "releaseUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.6",
+  "changelogUrl": "https://github.com/kuberbassi/savewave/releases/tag/v2.0.6",
   "summary": "A UI and UX upgrade for Windows and Android, with a clearer link field and simpler update controls."
 }
