@@ -42,14 +42,15 @@ const LandingPage = () => {
         setRelease({
           version: /^\d+\.\d+\.\d+$/.test(rawVersion) ? rawVersion : BUNDLED_VERSION,
           windowsDownloadUrl: pickAsset(assets, [/-windows-x64-setup\.exe$/i, /[_-]x64-setup\.exe$/i]) || releaseUrl,
-          androidDownloadUrl: pickAsset(assets, [/-android-universal\.apk$/i, /-android.*\.apk$/i]) || releaseUrl,
+          // Mobile browsers can stall at 100% on GitHub's direct APK redirect, so open the latest release page.
+          androidDownloadUrl: releaseUrl,
           changelogUrl: releaseUrl,
         });
       })
       .catch(() => {
         fetch('client-version.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject()).then(data => {
           const safe = (url) => typeof url === 'string' && url.startsWith('https://github.com/') ? url : RELEASE_PAGE;
-          setRelease({ version: /^\d+\.\d+\.\d+$/.test(data.version) ? data.version : BUNDLED_VERSION, windowsDownloadUrl: safe(data.windowsDownloadUrl || data.downloadUrl), androidDownloadUrl: safe(data.androidDownloadUrl), changelogUrl: safe(data.changelogUrl) });
+          setRelease({ version: /^\d+\.\d+\.\d+$/.test(data.version) ? data.version : BUNDLED_VERSION, windowsDownloadUrl: safe(data.windowsDownloadUrl || data.downloadUrl), androidDownloadUrl: safe(data.changelogUrl) || RELEASE_PAGE, changelogUrl: safe(data.changelogUrl) });
         }).catch(() => {});
       });
   }, []);
