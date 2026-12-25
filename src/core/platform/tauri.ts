@@ -1,5 +1,5 @@
 import type { MediaEngine } from './types';
-import type { DownloadRequest, MediaMode } from '../media/types';
+import type { DesktopSettings, DesktopUpdateInfo, DownloadRequest, MediaMode } from '../media/types';
 import { isUnavailableSource, detectSource } from '../sources/detectSource';
 import { MediaEngineError } from '../media/errors';
 import {
@@ -13,12 +13,17 @@ import {
 } from '../media/contracts';
 
 type TauriInvoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+type TauriUnlisten = () => void;
+type TauriListen = <T>(event: string, handler: (ev: { payload: T }) => void) => Promise<TauriUnlisten>;
 
 declare global {
   interface Window {
     __TAURI__?: {
       core?: {
         invoke?: TauriInvoke;
+      };
+      event?: {
+        listen?: TauriListen;
       };
     };
   }
@@ -98,5 +103,28 @@ export class TauriMediaEngine implements MediaEngine {
   }
   async installWindowsUpdate(): Promise<boolean> {
     return Boolean(await invokeTauri('install_windows_update'));
+  }
+  async getAppVersion(): Promise<string> {
+    return invokeTauri<string>('get_app_version');
+  }
+  async getSettings(): Promise<DesktopSettings> {
+    return invokeTauri<DesktopSettings>('get_settings');
+  }
+  async saveSettings(next: DesktopSettings): Promise<DesktopSettings> {
+    return invokeTauri<DesktopSettings>('save_settings', { next });
+  }
+  async getCachedUpdate(): Promise<DesktopUpdateInfo | null> {
+    return invokeTauri<DesktopUpdateInfo | null>('get_cached_update');
+  }
+  async checkForUpdate(): Promise<DesktopUpdateInfo> {
+    return invokeTauri<DesktopUpdateInfo>('check_for_update');
+  }
+  async downloadAndInstallUpdate(info: DesktopUpdateInfo): Promise<void> {
+    await invokeTauri('download_and_install_update', { info });
+  }
+  async listenEvent<T>(eventName: string, handler: (payload: T) => void): Promise<TauriUnlisten> {
+    const listen = window.__TAURI__?.event?.listen;
+    if (!listen) return () => {};
+    return listen<T>(eventName, (ev) => handler(ev.payload));
   }
 }

@@ -1,23 +1,85 @@
+use crate::settings::{self, AppSettings};
 use crate::sidecar::{
     check_engine_status, instagram_cookie_path, resolve_media_with_sidecar, start_download_job,
     JobStore,
 };
+use crate::startup;
+use crate::updater::{self, UpdateInfo};
 use savewave_core::models::{
     DownloadProgress, DownloadRequest, DownloadState, EngineStatus, MediaMode,
     PlatformCapabilities, PlatformType, ReleaseInfo, ResolvedMedia,
 };
-use savewave_core::updater::{fetch_release_info, is_trusted_external_url, verify_sha256};
+use savewave_core::updater::is_trusted_external_url;
+use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::menu::{CheckMenuItem, MenuItem};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
 pub struct AppState {
     pub jobs: JobStore,
+    pub app_data_dir: PathBuf,
+    pub http: reqwest::Client,
+    pub settings: Mutex<AppSettings>,
+    pub latest_update: Mutex<Option<UpdateInfo>>,
+    pub tray_startup_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
+    pub tray_auto_update_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
+    pub tray_check_update_item: Mutex<Option<MenuItem<tauri::Wry>>>,
 }
 
 #[tauri::command]
 pub fn get_capabilities() -> PlatformCapabilities {
     PlatformCapabilities::default_native(PlatformType::Desktop)
+}
+
+#[tauri::command]
+pub fn get_app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+#[tauri::command]
+pub fn get_settings(state: State<'_, AppState>) -> AppSettings {
+    state
+        .settings
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn save_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    next: AppSettings,
+) -> Result<AppSettings, String> {
+    let mut current = state
+        .settings
+        .lock()
+        .map_err(|_| "Settings lock unavailable".to_string())?;
+
+    if current.launch_at_startup != next.launch_at_startup {
+        startup::set_enabled(next.launch_at_startup)?;
+    }
+
+    let mut to_save = next;
+    to_save.startup_initialized = current.startup_initialized;
+    settings::save_settings(&state.app_data_dir, &to_save)?;
+    *current = to_save.clone();
+    drop(current);
+
+    crate::update_tray_startup(&app, to_save.launch_at_startup);
+    crate::update_tray_auto_update(&app, to_save.auto_update);
+    let _ = app.emit("settings-changed", to_save.clone());
+
+    if to_save.auto_update {
+        let app_c = app.clone();
+        tauri::async_runtime::spawn(async move {
+            crate::run_update_cycle(app_c, Some(true), false).await;
+        });
+    }
+
+    Ok(to_save)
 }
 
 #[tauri::command]
@@ -31,8 +93,37 @@ pub async fn update_ytdlp() -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn get_release_info() -> Option<ReleaseInfo> {
-    fetch_release_info(PlatformType::Desktop).await
+pub fn get_cached_update(state: State<'_, AppState>) -> Option<UpdateInfo> {
+    state.latest_update.lock().ok().and_then(|g| g.clone())
+}
+
+#[tauri::command]
+pub async fn check_for_update(app: AppHandle) -> Result<UpdateInfo, String> {
+    crate::check_update_with_lock(&app).await
+}
+
+#[tauri::command]
+pub async fn download_and_install_update(app: AppHandle, info: UpdateInfo) -> Result<(), String> {
+    crate::install_update_with_lock(&app, &info).await
+}
+
+#[tauri::command]
+pub async fn get_release_info(app: AppHandle) -> Option<ReleaseInfo> {
+    let info = crate::check_update_with_lock(&app).await.ok()?;
+    let download_url = info
+        .download_url
+        .clone()
+        .unwrap_or_else(|| info.release_url.clone());
+    Some(ReleaseInfo {
+        version: info.latest_version,
+        download_url: download_url.clone(),
+        windows_download_url: info.download_url,
+        android_download_url: None,
+        release_url: info.release_url.clone(),
+        changelog_url: info.release_url,
+        summary: info.notes,
+        update_available: info.update_available,
+    })
 }
 
 #[tauri::command]
@@ -177,54 +268,24 @@ pub async fn authenticate_instagram(app: AppHandle) -> Result<bool, String> {
 
 #[tauri::command]
 pub async fn install_windows_update(app: AppHandle) -> Result<bool, String> {
-    let release = fetch_release_info(PlatformType::Desktop)
-        .await
-        .ok_or_else(|| "Update manifest is unavailable.".to_string())?;
-    if !release.update_available {
+    let info = {
+        let cached = app
+            .try_state::<AppState>()
+            .and_then(|st| st.latest_update.lock().ok().and_then(|g| g.clone()));
+        match cached {
+            Some(i) if i.update_available && i.download_url.is_some() => i,
+            _ => crate::check_update_with_lock(&app).await?,
+        }
+    };
+    if !info.update_available {
         return Ok(false);
     }
-    if !is_trusted_external_url(&release.download_url) {
+    if info.download_url.is_none() {
+        return Err("No Windows installer asset found in the latest release.".to_string());
+    }
+    if !updater::is_allowed_release_download_url(info.download_url.as_deref().unwrap_or_default()) {
         return Err("Untrusted update download URL.".to_string());
     }
-
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(120))
-        .build()
-        .map_err(|e| e.to_string())?;
-
-    let bytes = client
-        .get(&release.download_url)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?
-        .error_for_status()
-        .map_err(|e| e.to_string())?
-        .bytes()
-        .await
-        .map_err(|e| e.to_string())?;
-
-    // Verify SHA-256 against companion .sha256 release asset when published
-    let sha_url = format!("{}.sha256", release.download_url);
-    if let Ok(resp) = client.get(&sha_url).send().await {
-        if resp.status().is_success() {
-            if let Ok(text) = resp.text().await {
-                let expected = text.split_whitespace().next().unwrap_or_default();
-                if expected.len() == 64 && !verify_sha256(&bytes, expected) {
-                    return Err("Update checksum verification failed.".to_string());
-                }
-            }
-        }
-    }
-
-    let installer_path = std::env::temp_dir().join(format!("Savewave_{}_x64-setup.exe", release.version));
-    tokio::fs::write(&installer_path, &bytes)
-        .await
-        .map_err(|e| e.to_string())?;
-
-    std::process::Command::new(&installer_path)
-        .spawn()
-        .map_err(|e| e.to_string())?;
-
-    app.exit(0);
+    crate::install_update_with_lock(&app, &info).await?;
     Ok(true)
 }

@@ -4,16 +4,28 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
 }
 
-def releaseKeystorePath = System.getenv('SAVEWAVE_ANDROID_KEYSTORE')
-def releaseKeyAlias = System.getenv('SAVEWAVE_ANDROID_KEY_ALIAS')
-def releaseStorePassword = System.getenv('SAVEWAVE_ANDROID_STORE_PASSWORD')
-def releaseKeyPassword = System.getenv('SAVEWAVE_ANDROID_KEY_PASSWORD')
+def releaseKeystorePath = System.getenv('SAVEWAVE_ANDROID_KEYSTORE') ?: System.getenv('ANDROID_KEYSTORE_PATH')
+def releaseKeyAlias = System.getenv('SAVEWAVE_ANDROID_KEY_ALIAS') ?: System.getenv('ANDROID_KEY_ALIAS')
+def releaseStorePassword = System.getenv('SAVEWAVE_ANDROID_STORE_PASSWORD') ?: System.getenv('ANDROID_KEYSTORE_PASSWORD')
+def releaseKeyPassword = System.getenv('SAVEWAVE_ANDROID_KEY_PASSWORD') ?: System.getenv('ANDROID_KEY_PASSWORD')
 def releaseSigningConfigured = [
     releaseKeystorePath,
     releaseKeyAlias,
     releaseStorePassword,
     releaseKeyPassword
 ].every { value -> value != null && !value.trim().isEmpty() }
+
+gradle.taskGraph.whenReady { graph ->
+    def buildingRelease = graph.allTasks.any { task ->
+        task.path.startsWith(':app:') && (task.name == 'assembleRelease' || task.name == 'bundleRelease')
+    }
+    if (buildingRelease && !releaseSigningConfigured) {
+        throw new GradleException(
+            'Release signing is not configured. Set SAVEWAVE_ANDROID_KEYSTORE, SAVEWAVE_ANDROID_KEY_ALIAS, ' +
+            'SAVEWAVE_ANDROID_STORE_PASSWORD (or ANDROID_KEYSTORE_PASSWORD), and SAVEWAVE_ANDROID_KEY_PASSWORD.'
+        )
+    }
+}
 
 android {
     namespace = "com.kuberbassi.savewave"
@@ -90,6 +102,7 @@ dependencies {
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7'
     implementation 'androidx.core:core-ktx:1.15.0'
+    implementation 'androidx.work:work-runtime-ktx:2.10.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1'
     implementation 'io.coil-kt:coil-compose:2.7.0'
 

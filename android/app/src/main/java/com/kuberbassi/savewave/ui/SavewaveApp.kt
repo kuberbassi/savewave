@@ -91,6 +91,9 @@ import com.kuberbassi.savewave.data.HistoryItem
 import com.kuberbassi.savewave.data.HistoryStore
 import com.kuberbassi.savewave.engine.AndroidDownloadEngine
 import com.kuberbassi.savewave.engine.EngineInitState
+import com.kuberbassi.savewave.updater.AndroidUpdateInfo
+import com.kuberbassi.savewave.updater.AppUpdater
+import com.kuberbassi.savewave.updater.UpdateInstallResult
 import com.kuberbassi.savewave.ui.components.BrutalistModal
 import com.kuberbassi.savewave.ui.components.PlatformVectorIcon
 import com.kuberbassi.savewave.ui.components.RigButton
@@ -111,11 +114,9 @@ import com.kuberbassi.savewave.ui.theme.SquircleShape
 import com.kuberbassi.savewave.ui.theme.TextDim
 import com.kuberbassi.savewave.ui.theme.TextMuted
 import com.kuberbassi.savewave.ui.theme.TextSecondary
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -171,7 +172,57 @@ fun SavewaveApp(sharedUrl: String? = null) {
     var showInstagramLogin by remember { mutableStateOf(false) }
     var updatingEngine by remember { mutableStateOf(false) }
     var autoUpdatingEngine by remember { mutableStateOf(false) }
+    var autoUpdateEnabled by remember { mutableStateOf(AppUpdater.isAutoUpdateEnabled(context)) }
+    var installingAppUpdate by remember { mutableStateOf(false) }
+    var appUpdateProgress by remember { mutableIntStateOf(0) }
     var pendingRetryAfterAuth by remember { mutableStateOf(false) }
+
+    suspend fun performAppUpdateInstall(info: AndroidUpdateInfo) {
+        if (installingAppUpdate) return
+        installingAppUpdate = true
+        appUpdateProgress = 0
+        try {
+            when (val result = AppUpdater.downloadAndInstall(context, info) { pct -> appUpdateProgress = pct }) {
+                UpdateInstallResult.StartedUnattended -> {
+                    notice = NoticeModal(
+                        title = "INSTALLING UPDATE ${info.latestVersion}",
+                        message = "Savewave is installing v${info.latestVersion} in the background. The app will refresh once complete.",
+                    )
+                }
+                UpdateInstallResult.NeedsInstallPermission -> {
+                    notice = NoticeModal(
+                        title = "ALLOW APP UPDATES",
+                        message = "Grant 'Install unknown apps' for Savewave once so updates can download and install automatically.",
+                        primaryLabel = "OPEN SETTINGS",
+                        onPrimary = {
+                            AppUpdater.openInstallPermissionSettings(context)
+                            notice = null
+                        },
+                        secondaryLabel = "RELEASE PAGE",
+                        onSecondary = {
+                            openExternal(info.releaseUrl)
+                            notice = null
+                        },
+                    )
+                }
+                UpdateInstallResult.NeedsUserConfirmation -> Unit
+                is UpdateInstallResult.Failed -> {
+                    notice = NoticeModal(
+                        title = "UPDATE FAILED",
+                        message = result.reason,
+                        primaryLabel = "DOWNLOAD APK",
+                        onPrimary = {
+                            openExternal(info.downloadUrl ?: info.releaseUrl)
+                            notice = null
+                        },
+                    )
+                }
+            }
+        } finally {
+            installingAppUpdate = false
+            appUpdateProgress = 0
+        }
+    }
 
     fun openExternal(url: String) {
         runCatching {
@@ -218,24 +269,26 @@ fun SavewaveApp(sharedUrl: String? = null) {
                 }
             }
         }
-        val release = withContext(Dispatchers.IO) {
-            runCatching { SavewaveRustBridge.fetchReleaseInfo() }.getOrNull()
-        }
-        if (release != null && release.updateAvailable) {
-            notice = NoticeModal(
-                title = "UPDATE ${release.version} AVAILABLE",
-                message = "${release.summary} Install over this app to preserve your downloads and history.",
-                primaryLabel = "GET ANDROID UPDATE",
-                onPrimary = {
-                    openExternal(release.downloadUrl)
-                    notice = null
-                },
-                secondaryLabel = "RELEASE NOTES",
-                onSecondary = {
-                    openExternal(release.releaseUrl)
-                    notice = null
-                },
-            )
+        val updateInfo = AppUpdater.checkForUpdate(context).getOrNull()
+        if (updateInfo != null && updateInfo.updateAvailable && updateInfo.downloadUrl != null) {
+            if (autoUpdateEnabled) {
+                performAppUpdateInstall(updateInfo)
+            } else {
+                notice = NoticeModal(
+                    title = "UPDATE ${updateInfo.latestVersion} AVAILABLE",
+                    message = "${updateInfo.notes.ifBlank { "A new version of Savewave is available." }} Install over this app to preserve your downloads and history.",
+                    primaryLabel = "INSTALL UPDATE",
+                    onPrimary = {
+                        notice = null
+                        scope.launch { performAppUpdateInstall(updateInfo) }
+                    },
+                    secondaryLabel = "RELEASE NOTES",
+                    onSecondary = {
+                        openExternal(updateInfo.releaseUrl)
+                        notice = null
+                    },
+                )
+            }
         }
     }
 
@@ -609,24 +662,34 @@ fun SavewaveApp(sharedUrl: String? = null) {
 
                     AppTab.PRIVACY -> PrivacyPage(
                         engineState = engineState,
-                        updatingEngine = updatingEngine || autoUpdatingEngine,
+                        updatingEngine = updatingEngine || autoUpdatingEngine || installingAppUpdate,
+                        installingAppUpdate = installingAppUpdate,
+                        appUpdateProgress = appUpdateProgress,
+                        autoUpdateEnabled = autoUpdateEnabled,
+                        onToggleAutoUpdate = { enabled ->
+                            autoUpdateEnabled = enabled
+                            AppUpdater.setAutoUpdateEnabled(context, enabled)
+                        },
                         canUpdate = !resolving && !downloading,
                         onCheckUpdates = {
                             scope.launch {
-                                if (updatingEngine || autoUpdatingEngine || resolving || downloading) return@launch
+                                if (updatingEngine || autoUpdatingEngine || installingAppUpdate || resolving || downloading) return@launch
                                 updatingEngine = true
                                 try {
-                                    val appResult = withContext(Dispatchers.IO) {
-                                        runCatching { SavewaveRustBridge.fetchReleaseInfo() }
-                                    }
+                                    val appResult = AppUpdater.checkForUpdate(context)
                                     val engineResult = if (engineState.ready) runCatching { engine.updateEngineBinary() }
                                         else Result.failure(IllegalStateException("Engine is unavailable."))
                                     if (engineResult.isSuccess) engineState = engineState.copy(version = engine.currentVersion())
                                     val release = appResult.getOrNull()
+                                    if (release != null && release.updateAvailable && release.downloadUrl != null && autoUpdateEnabled) {
+                                        updatingEngine = false
+                                        performAppUpdateInstall(release)
+                                        return@launch
+                                    }
                                     val details = buildList {
                                         add(when {
                                             release == null -> "Could not check for a Savewave update."
-                                            release.updateAvailable -> "Savewave ${release.version} is available."
+                                            release.updateAvailable -> "Savewave ${release.latestVersion} is available."
                                             else -> "Savewave is up to date."
                                         })
                                         add(if (engineResult.isSuccess) "yt-dlp is up to date." else "Could not update yt-dlp. Check your connection and try again.")
@@ -634,8 +697,11 @@ fun SavewaveApp(sharedUrl: String? = null) {
                                     notice = NoticeModal(
                                         title = "UPDATE CHECK",
                                         message = details,
-                                        primaryLabel = if (release?.updateAvailable == true) "GET UPDATE" else null,
-                                        onPrimary = if (release?.updateAvailable == true) ({ openExternal(release.downloadUrl); notice = null }) else null,
+                                        primaryLabel = if (release?.updateAvailable == true && release.downloadUrl != null) "INSTALL UPDATE" else null,
+                                        onPrimary = if (release?.updateAvailable == true && release.downloadUrl != null) ({
+                                            notice = null
+                                            scope.launch { performAppUpdateInstall(release) }
+                                        }) else null,
                                     )
                                 } finally {
                                     updatingEngine = false
@@ -1321,6 +1387,10 @@ private fun HistoryPage(
 private fun PrivacyPage(
     engineState: EngineInitState,
     updatingEngine: Boolean,
+    installingAppUpdate: Boolean,
+    appUpdateProgress: Int,
+    autoUpdateEnabled: Boolean,
+    onToggleAutoUpdate: (Boolean) -> Unit,
     canUpdate: Boolean,
     onCheckUpdates: () -> Unit,
 ) {
@@ -1355,12 +1425,41 @@ private fun PrivacyPage(
                 ) {
                     Text("Updates", color = Color.White, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text("Savewave v$APP_VERSION  /  yt-dlp ${engineState.version}", color = TextMuted, fontFamily = SpaceGrotesk, fontSize = 14.sp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onToggleAutoUpdate(!autoUpdateEnabled) }
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Automatic updates (every 6h)",
+                            color = TextSecondary,
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 14.sp,
+                        )
+                        Text(
+                            text = if (autoUpdateEnabled) "ON" else "OFF",
+                            color = if (autoUpdateEnabled) EmeraldReady else TextMuted,
+                            fontFamily = SpaceGrotesk,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                        )
+                    }
                     RigButton(
                         onClick = onCheckUpdates, enabled = !updatingEngine && canUpdate,
                         variant = RigButtonVariant.RED, height = 48.dp, modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(if (updatingEngine) "CHECKING" else "CHECK FOR UPDATES", color = Color.White,
-                            fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(
+                            when {
+                                installingAppUpdate -> "INSTALLING $appUpdateProgress%"
+                                updatingEngine -> "CHECKING"
+                                else -> "CHECK FOR UPDATES"
+                            },
+                            color = Color.White,
+                            fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                        )
                     }
                 }
             }

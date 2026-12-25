@@ -57,17 +57,50 @@ const LandingPage = () => {
     changelogUrl: RELEASE_PAGE
   });
   React.useEffect(() => {
-    fetch('client-version.json', {
-      cache: 'no-store'
+    const REPO = 'kuberbassi/savewave';
+    const trustedAssetUrl = asset => {
+      if (!asset || typeof asset.browser_download_url !== 'string') return '';
+      try {
+        const url = new URL(asset.browser_download_url);
+        return url.origin === 'https://github.com' && url.pathname.startsWith(`/${REPO}/releases/download/`) ? url.href : '';
+      } catch {
+        return '';
+      }
+    };
+    const pickAsset = (assets, patterns) => {
+      for (const pattern of patterns) {
+        const match = assets.find(a => pattern.test(a.name || '') && trustedAssetUrl(a));
+        if (match) return trustedAssetUrl(match);
+      }
+      return '';
+    };
+    fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+      headers: {
+        Accept: 'application/vnd.github+json'
+      }
     }).then(r => r.ok ? r.json() : Promise.reject()).then(data => {
-      const safe = url => typeof url === 'string' && url.startsWith('https://github.com/') ? url : RELEASE_PAGE;
+      const assets = Array.isArray(data.assets) ? data.assets : [];
+      const rawVersion = typeof data.tag_name === 'string' ? data.tag_name.replace(/^v/i, '') : '';
+      const releaseUrl = typeof data.html_url === 'string' && data.html_url.startsWith(`https://github.com/${REPO}/releases/`) ? data.html_url : RELEASE_PAGE;
       setRelease({
-        version: /^\d+\.\d+\.\d+$/.test(data.version) ? data.version : BUNDLED_VERSION,
-        windowsDownloadUrl: safe(data.windowsDownloadUrl || data.downloadUrl),
-        androidDownloadUrl: safe(data.androidDownloadUrl),
-        changelogUrl: safe(data.changelogUrl)
+        version: /^\d+\.\d+\.\d+$/.test(rawVersion) ? rawVersion : BUNDLED_VERSION,
+        windowsDownloadUrl: pickAsset(assets, [/-windows-x64-setup\.exe$/i, /[_-]x64-setup\.exe$/i]) || releaseUrl,
+        androidDownloadUrl: pickAsset(assets, [/-android-universal\.apk$/i, /-android.*\.apk$/i]) || releaseUrl,
+        changelogUrl: releaseUrl
       });
-    }).catch(() => {});
+    }).catch(() => {
+      fetch('client-version.json', {
+        cache: 'no-store'
+      }).then(r => r.ok ? r.json() : Promise.reject()).then(data => {
+        const safe = url => typeof url === 'string' && url.startsWith('https://github.com/') ? url : RELEASE_PAGE;
+        setRelease({
+          version: /^\d+\.\d+\.\d+$/.test(data.version) ? data.version : BUNDLED_VERSION,
+          windowsDownloadUrl: safe(data.windowsDownloadUrl || data.downloadUrl),
+          androidDownloadUrl: safe(data.androidDownloadUrl),
+          changelogUrl: safe(data.changelogUrl)
+        });
+      }).catch(() => {});
+    });
   }, []);
   return /*#__PURE__*/React.createElement("div", {
     className: "sw-site",

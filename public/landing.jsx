@@ -16,10 +16,42 @@ const LandingPage = () => {
   }, []);
   const [release, setRelease] = React.useState({ version: BUNDLED_VERSION, windowsDownloadUrl: RELEASE_PAGE, androidDownloadUrl: RELEASE_PAGE, changelogUrl: RELEASE_PAGE });
   React.useEffect(() => {
-    fetch('client-version.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject()).then(data => {
-      const safe = (url) => typeof url === 'string' && url.startsWith('https://github.com/') ? url : RELEASE_PAGE;
-      setRelease({ version: /^\d+\.\d+\.\d+$/.test(data.version) ? data.version : BUNDLED_VERSION, windowsDownloadUrl: safe(data.windowsDownloadUrl || data.downloadUrl), androidDownloadUrl: safe(data.androidDownloadUrl), changelogUrl: safe(data.changelogUrl) });
-    }).catch(() => {});
+    const REPO = 'kuberbassi/savewave';
+    const trustedAssetUrl = (asset) => {
+      if (!asset || typeof asset.browser_download_url !== 'string') return '';
+      try {
+        const url = new URL(asset.browser_download_url);
+        return url.origin === 'https://github.com' && url.pathname.startsWith(`/${REPO}/releases/download/`) ? url.href : '';
+      } catch {
+        return '';
+      }
+    };
+    const pickAsset = (assets, patterns) => {
+      for (const pattern of patterns) {
+        const match = assets.find(a => pattern.test(a.name || '') && trustedAssetUrl(a));
+        if (match) return trustedAssetUrl(match);
+      }
+      return '';
+    };
+    fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } })
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(data => {
+        const assets = Array.isArray(data.assets) ? data.assets : [];
+        const rawVersion = typeof data.tag_name === 'string' ? data.tag_name.replace(/^v/i, '') : '';
+        const releaseUrl = typeof data.html_url === 'string' && data.html_url.startsWith(`https://github.com/${REPO}/releases/`) ? data.html_url : RELEASE_PAGE;
+        setRelease({
+          version: /^\d+\.\d+\.\d+$/.test(rawVersion) ? rawVersion : BUNDLED_VERSION,
+          windowsDownloadUrl: pickAsset(assets, [/-windows-x64-setup\.exe$/i, /[_-]x64-setup\.exe$/i]) || releaseUrl,
+          androidDownloadUrl: pickAsset(assets, [/-android-universal\.apk$/i, /-android.*\.apk$/i]) || releaseUrl,
+          changelogUrl: releaseUrl,
+        });
+      })
+      .catch(() => {
+        fetch('client-version.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject()).then(data => {
+          const safe = (url) => typeof url === 'string' && url.startsWith('https://github.com/') ? url : RELEASE_PAGE;
+          setRelease({ version: /^\d+\.\d+\.\d+$/.test(data.version) ? data.version : BUNDLED_VERSION, windowsDownloadUrl: safe(data.windowsDownloadUrl || data.downloadUrl), androidDownloadUrl: safe(data.androidDownloadUrl), changelogUrl: safe(data.changelogUrl) });
+        }).catch(() => {});
+      });
   }, []);
   return <div className="sw-site" id="top">
     <div className="sw-header-slot"><header className={`sw-header ${compactHeader ? 'is-compact' : ''}`}><a className="sw-brand" href="#top" aria-label={compactHeader ? 'Savewave, back to top' : 'Savewave home'}><img src="savewave-dark.png" alt="" /><span>savewave<span className="sw-brand-dot">.</span></span></a><nav aria-label="Main navigation" aria-hidden={compactHeader}><a href="#how" tabIndex={compactHeader ? -1 : undefined}>How it works</a><a href="#sources" tabIndex={compactHeader ? -1 : undefined}>Sources</a><a className="sw-nav-cta" href="#download" tabIndex={compactHeader ? -1 : undefined}><span className="sw-nav-label">Get Savewave</span><Icon name="arrow-up-right" /></a></nav></header></div>

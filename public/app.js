@@ -250,7 +250,7 @@ const RigCard = ({
 
 // Main Savewave Application
 const SavewaveApp = () => {
-  const appVersion = window.SavewaveConfig.version;
+  const [appVersion, setAppVersion] = useState(window.SavewaveConfig.version);
   const [activeTab, setActiveTab] = useState('downloader');
   const [url, setUrl] = useState('');
   const [platformInfo, setPlatformInfo] = useState(null);
@@ -275,6 +275,17 @@ const SavewaveApp = () => {
     version: null
   });
   const [updatingYtDlp, setUpdatingYtDlp] = useState(false);
+  const [desktopSettings, setDesktopSettings] = useState({
+    autoUpdate: true,
+    launchAtStartup: true,
+    closeToTray: true
+  });
+  const [updateInfo, setUpdateInfo] = useState(null);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState(null);
+  const [updateError, setUpdateError] = useState(null);
+  const desktopSettingsRef = useRef(desktopSettings);
+  desktopSettingsRef.current = desktopSettings;
   const activeJobRef = useRef(null);
   const lastEngineCheckRef = useRef(0);
   const engineRetryCountRef = useRef(0);
@@ -327,33 +338,106 @@ const SavewaveApp = () => {
   };
   useEffect(() => {
     checkEngine(true);
-    engineRef.current.getReleaseInfo().then(release => {
-      if (!release?.updateAvailable) return;
-      const isDesktopUpdate = engineRef.current.getPlatform() === 'desktop';
-      setModalConfig({
-        isOpen: true,
-        title: `UPDATE ${release.version} AVAILABLE`,
-        message: isDesktopUpdate ? `${release.summary} If the automatic update does not finish, download the Windows installer below and run it after closing Savewave. Your downloads are preserved.` : `${release.summary} Android will ask you to confirm installation. Install over this app to preserve its data; do not uninstall first.`,
-        primaryAction: isDesktopUpdate && engineRef.current?.installWindowsUpdate ? {
-          label: 'AUTO-INSTALL UPDATE',
-          onClick: async () => {
-            closeModal();
-            try {
-              await engineRef.current.installWindowsUpdate();
-            } catch {
-              window.SavewaveCore.openExternal(release.downloadUrl);
-            }
-          }
-        } : {
-          label: isDesktopUpdate ? 'DOWNLOAD WINDOWS UPDATE' : 'GET ANDROID UPDATE',
-          onClick: () => window.SavewaveCore.openExternal(release.downloadUrl)
-        },
-        secondaryAction: {
-          label: 'RELEASE NOTES',
-          onClick: () => window.SavewaveCore.openExternal(release.changelogUrl)
+    const engine = engineRef.current;
+    const isDesktop = engine.getPlatform() === 'desktop';
+    const unlisteners = [];
+    if (isDesktop && engine.getAppVersion) {
+      engine.getAppVersion().then(v => {
+        if (v) setAppVersion(v);
+      }).catch(() => {});
+      engine.getSettings?.().then(s => {
+        if (s) setDesktopSettings(s);
+      }).catch(() => {});
+      engine.getCachedUpdate?.().then(cached => {
+        if (cached) setUpdateInfo(cached);
+      }).catch(() => {});
+      const addListener = (eventName, cb) => {
+        if (!engine.listenEvent) return;
+        engine.listenEvent(eventName, cb).then(unlisten => {
+          unlisteners.push(unlisten);
+        }).catch(() => {});
+      };
+      addListener('settings-changed', next => {
+        if (next) setDesktopSettings(next);
+      });
+      addListener('update-checking', active => {
+        setUpdatingYtDlp(Boolean(active));
+      });
+      addListener('update-checked', info => {
+        if (info) {
+          setUpdateInfo(info);
+          setUpdateError(null);
         }
       });
-    }).catch(() => {});
+      addListener('update-available', info => {
+        if (!info) return;
+        setUpdateInfo(info);
+        if (info.updateAvailable && !desktopSettingsRef.current.autoUpdate) {
+          setModalConfig({
+            isOpen: true,
+            title: `UPDATE ${info.latestVersion} AVAILABLE`,
+            message: `${info.notes || 'A new version of Savewave is ready.'} Install over this app to preserve your downloads.`,
+            primaryAction: {
+              label: 'INSTALL UPDATE',
+              onClick: () => {
+                closeModal();
+                engine.downloadAndInstallUpdate(info).catch(err => {
+                  setUpdateError(String(err));
+                  window.SavewaveCore.openExternal(info.downloadUrl || info.releaseUrl);
+                });
+              }
+            },
+            secondaryAction: {
+              label: 'RELEASE NOTES',
+              onClick: () => window.SavewaveCore.openExternal(info.releaseUrl)
+            }
+          });
+        }
+      });
+      addListener('update-installing', active => {
+        const next = Boolean(active);
+        setInstallingUpdate(next);
+        if (next) {
+          setUpdateError(null);
+          setUpdateProgress(prev => prev || {
+            stage: 'downloading',
+            downloadedBytes: 0,
+            totalBytes: 0,
+            percent: 0
+          });
+        } else {
+          setUpdateProgress(null);
+        }
+      });
+      addListener('update-progress', prog => {
+        if (prog) {
+          setInstallingUpdate(true);
+          setUpdateProgress(prog);
+        }
+      });
+      addListener('update-error', err => {
+        setInstallingUpdate(false);
+        setUpdateProgress(null);
+        setUpdateError(String(err || 'Update failed'));
+      });
+    } else {
+      engine.getReleaseInfo().then(release => {
+        if (!release?.updateAvailable) return;
+        setModalConfig({
+          isOpen: true,
+          title: `UPDATE ${release.version} AVAILABLE`,
+          message: `${release.summary} Android will ask you to confirm installation. Install over this app to preserve its data; do not uninstall first.`,
+          primaryAction: {
+            label: 'GET ANDROID UPDATE',
+            onClick: () => window.SavewaveCore.openExternal(release.downloadUrl)
+          },
+          secondaryAction: {
+            label: 'RELEASE NOTES',
+            onClick: () => window.SavewaveCore.openExternal(release.changelogUrl)
+          }
+        });
+      }).catch(() => {});
+    }
     const handleVisibility = () => {
       document.documentElement.classList.toggle('app-backgrounded', document.hidden);
       if (!document.hidden) checkEngine();
@@ -362,8 +446,26 @@ const SavewaveApp = () => {
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
+      unlisteners.forEach(fn => fn());
     };
   }, []);
+  const updateDesktopSetting = async patch => {
+    const engine = engineRef.current;
+    if (!engine?.saveSettings) return;
+    const prev = desktopSettings;
+    const next = {
+      ...desktopSettings,
+      ...patch
+    };
+    setDesktopSettings(next);
+    try {
+      const saved = await engine.saveSettings(next);
+      setDesktopSettings(saved);
+    } catch (err) {
+      setDesktopSettings(prev);
+      showAlert(`Could not save setting: ${err?.message || err}`, 'SETTINGS');
+    }
+  };
   useEffect(() => {
     if (engineStatus.state === 'ready' || engineStatus.platform === 'web' || document.hidden) return undefined;
     const delay = engineStatus.state === 'checking' ? 800 : 2500;
@@ -1000,16 +1102,56 @@ const SavewaveApp = () => {
   }, /*#__PURE__*/React.createElement("h3", null, "Your connections"), /*#__PURE__*/React.createElement("p", null, "Source sites receive your device's network requests.")), /*#__PURE__*/React.createElement("div", {
     className: "privacy-card"
   }, /*#__PURE__*/React.createElement("h3", null, "You're in control"), /*#__PURE__*/React.createElement("p", null, "Clear your local history whenever you want."))), /*#__PURE__*/React.createElement("div", {
-    className: "app-maintenance mt-6"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", null, "Updates"), /*#__PURE__*/React.createElement("p", null, "Savewave v", appVersion, engineStatus.engineVersion ? `  /  yt-dlp ${engineStatus.engineVersion}` : '')), /*#__PURE__*/React.createElement(RigButton, {
+    className: "app-maintenance mt-6 flex flex-col gap-4"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", null, "Updates"), /*#__PURE__*/React.createElement("p", null, "Savewave v", appVersion, engineStatus.engineVersion ? `  /  yt-dlp ${engineStatus.engineVersion}` : '', installingUpdate && updateProgress ? `  •  ${updateProgress.stage.toUpperCase()} ${updateProgress.percent}%` : '', !installingUpdate && updateError ? `  •  ${updateError}` : '')), /*#__PURE__*/React.createElement(RigButton, {
     variant: "red",
-    disabled: updatingYtDlp || loading || downloading,
+    disabled: updatingYtDlp || installingUpdate || loading || downloading,
     onClick: async () => {
-      if (updatingYtDlp) return;
+      if (updatingYtDlp || installingUpdate) return;
       setUpdatingYtDlp(true);
+      setUpdateError(null);
       try {
-        const appCheck = engineRef.current.getReleaseInfo();
-        const engineCheck = engineStatus.platform === 'desktop' && engineStatus.state === 'ready' ? engineRef.current.updateYtDlp() : Promise.reject(new Error('Engine unavailable'));
+        const engine = engineRef.current;
+        if (engine.getPlatform() === 'desktop' && engine.checkForUpdate) {
+          const appCheck = engine.checkForUpdate();
+          const engineCheck = engineStatus.state === 'ready' ? engine.updateYtDlp() : Promise.reject(new Error('Engine unavailable'));
+          const [appResult, engineResult] = await Promise.allSettled([appCheck, engineCheck]);
+          await checkEngine(true);
+          const info = appResult.status === 'fulfilled' ? appResult.value : null;
+          const engineSummary = engineResult.status === 'fulfilled' ? 'yt-dlp check complete.' : 'Could not check yt-dlp. Try again.';
+          if (info) setUpdateInfo(info);
+          if (info?.updateAvailable && info.downloadUrl && desktopSettings.autoUpdate) {
+            setInstallingUpdate(true);
+            await engine.downloadAndInstallUpdate(info);
+            return;
+          }
+          if (info?.updateAvailable) {
+            setModalConfig({
+              isOpen: true,
+              title: `SAVEWAVE ${info.latestVersion} AVAILABLE`,
+              message: `${info.notes || 'A new version of Savewave is available.'} ${engineSummary}`,
+              primaryAction: {
+                label: 'INSTALL UPDATE',
+                onClick: () => {
+                  closeModal();
+                  engine.downloadAndInstallUpdate(info).catch(() => window.SavewaveCore.openExternal(info.downloadUrl || info.releaseUrl));
+                }
+              },
+              secondaryAction: {
+                label: 'RELEASE NOTES',
+                onClick: () => window.SavewaveCore.openExternal(info.releaseUrl)
+              }
+            });
+          } else {
+            const appSummary = info ? `Savewave v${appVersion} is up to date.` : 'Could not check for a Savewave update.';
+            showAlert(`${appSummary} ${engineSummary}`, 'UPDATE CHECK');
+          }
+          return;
+        }
+        const appCheck = engine.getReleaseInfo();
+        const engineCheck = engineStatus.platform === 'desktop' && engineStatus.state === 'ready' ? engine.updateYtDlp() : Promise.reject(new Error('Engine unavailable'));
         const [appResult, engineResult] = await Promise.allSettled([appCheck, engineCheck]);
         if (engineStatus.platform === 'desktop') await checkEngine(true);
         const release = appResult.status === 'fulfilled' ? appResult.value : null;
@@ -1019,13 +1161,7 @@ const SavewaveApp = () => {
             isOpen: true,
             title: `SAVEWAVE ${release.version} AVAILABLE`,
             message: `${release.summary} ${engineSummary}`,
-            primaryAction: engineRef.current?.installWindowsUpdate ? {
-              label: 'INSTALL UPDATE',
-              onClick: () => {
-                closeModal();
-                engineRef.current.installWindowsUpdate().catch(() => window.SavewaveCore.openExternal(release.downloadUrl));
-              }
-            } : {
+            primaryAction: {
               label: 'DOWNLOAD UPDATE',
               onClick: () => window.SavewaveCore.openExternal(release.downloadUrl)
             },
@@ -1035,13 +1171,37 @@ const SavewaveApp = () => {
           const appSummary = release ? `Savewave v${appVersion} is up to date.` : 'Could not check for a Savewave update.';
           showAlert(`${appSummary} ${engineSummary}`, 'UPDATE CHECK');
         }
-      } catch {
-        showAlert('Could not complete the update check. Please try again.', 'UPDATE CHECK');
+      } catch (err) {
+        setInstallingUpdate(false);
+        setUpdateProgress(null);
+        const msg = err?.message || 'Could not complete the update check. Please try again.';
+        setUpdateError(msg);
+        showAlert(msg, 'UPDATE CHECK');
       } finally {
         setUpdatingYtDlp(false);
       }
     }
-  }, updatingYtDlp ? 'CHECKING...' : 'CHECK FOR UPDATES'))))), /*#__PURE__*/React.createElement("div", {
+  }, installingUpdate ? `INSTALLING ${updateProgress?.percent || 0}%` : updatingYtDlp ? 'CHECKING...' : updateInfo?.updateAvailable ? `INSTALL v${updateInfo.latestVersion}` : 'CHECK FOR UPDATES')), engineStatus.platform === 'desktop' && /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-col sm:flex-row gap-4 pt-3 border-t border-white/10 font-mono text-xs text-zinc-300"
+  }, /*#__PURE__*/React.createElement("label", {
+    className: "flex items-center gap-2 cursor-pointer select-none"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: Boolean(desktopSettings.autoUpdate),
+    onChange: e => updateDesktopSetting({
+      autoUpdate: e.target.checked
+    }),
+    className: "accent-[#e03d27] w-4 h-4 cursor-pointer"
+  }), /*#__PURE__*/React.createElement("span", null, "Automatic silent updates")), /*#__PURE__*/React.createElement("label", {
+    className: "flex items-center gap-2 cursor-pointer select-none"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: Boolean(desktopSettings.launchAtStartup),
+    onChange: e => updateDesktopSetting({
+      launchAtStartup: e.target.checked
+    }),
+    className: "accent-[#e03d27] w-4 h-4 cursor-pointer"
+  }), /*#__PURE__*/React.createElement("span", null, "Launch at login (minimized to tray)"))))))), /*#__PURE__*/React.createElement("div", {
     className: "app-wordmark"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",

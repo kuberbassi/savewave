@@ -10,12 +10,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableStateOf
 import com.kuberbassi.savewave.ui.SavewaveApp
 import com.kuberbassi.savewave.ui.theme.SavewaveTheme
+import com.kuberbassi.savewave.updater.AppUpdater
+import com.kuberbassi.savewave.updater.UpdateCheckWorker
 
 class MainActivity : ComponentActivity() {
     private val incomingSharedUrl = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppUpdater.cleanupUpdatesDir(this)
+        UpdateCheckWorker.schedule(this)
         runCatching {
             enableEdgeToEdge(
                 statusBarStyle = SystemBarStyle.dark(Color.parseColor("#171413")),

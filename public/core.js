@@ -988,6 +988,30 @@ var SavewaveCore = (() => {
     async installWindowsUpdate() {
       return Boolean(await invokeTauri("install_windows_update"));
     }
+    async getAppVersion() {
+      return invokeTauri("get_app_version");
+    }
+    async getSettings() {
+      return invokeTauri("get_settings");
+    }
+    async saveSettings(next) {
+      return invokeTauri("save_settings", { next });
+    }
+    async getCachedUpdate() {
+      return invokeTauri("get_cached_update");
+    }
+    async checkForUpdate() {
+      return invokeTauri("check_for_update");
+    }
+    async downloadAndInstallUpdate(info) {
+      await invokeTauri("download_and_install_update", { info });
+    }
+    async listenEvent(eventName, handler) {
+      const listen = window.__TAURI__?.event?.listen;
+      if (!listen) return () => {
+      };
+      return listen(eventName, (ev) => handler(ev.payload));
+    }
   };
 
   // src/core/platform/web.ts
