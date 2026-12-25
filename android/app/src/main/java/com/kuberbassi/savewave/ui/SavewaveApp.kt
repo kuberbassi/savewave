@@ -177,6 +177,12 @@ fun SavewaveApp(sharedUrl: String? = null) {
     var appUpdateProgress by remember { mutableIntStateOf(0) }
     var pendingRetryAfterAuth by remember { mutableStateOf(false) }
 
+    fun openExternal(url: String) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+
     suspend fun performAppUpdateInstall(info: AndroidUpdateInfo) {
         if (installingAppUpdate) return
         installingAppUpdate = true
@@ -221,12 +227,6 @@ fun SavewaveApp(sharedUrl: String? = null) {
         } finally {
             installingAppUpdate = false
             appUpdateProgress = 0
-        }
-    }
-
-    fun openExternal(url: String) {
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }
     }
 
