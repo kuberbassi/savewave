@@ -85,6 +85,10 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - uses: swatinem/rust-cache@v2
+        with:
+          key: windows
+
       - run: npm ci
 
       - name: Stamp version
@@ -135,32 +139,30 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          targets: aarch64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          key: android-arm64
+
+      - uses: gradle/actions/setup-gradle@v4
 
       - name: Stamp version
         shell: bash
         run: node scripts/release/set-version.mjs "${{ needs.prepare.outputs.version }}"
 
-      - name: Build Android Rust JNI libraries
+      - name: Build Android Rust JNI library (arm64-v8a)
         shell: bash
         run: |
           TOOLCHAIN="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export AR="$TOOLCHAIN/llvm-ar"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/aarch64-linux-android24-clang"
           export CC_aarch64_linux_android="$TOOLCHAIN/aarch64-linux-android24-clang"
-          export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$TOOLCHAIN/armv7a-linux-androideabi24-clang"
-          export CC_armv7_linux_androideabi="$TOOLCHAIN/armv7a-linux-androideabi24-clang"
-          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$TOOLCHAIN/x86_64-linux-android24-clang"
-          export CC_x86_64_linux_android="$TOOLCHAIN/x86_64-linux-android24-clang"
 
           cargo build --release -p savewave-android-jni --target aarch64-linux-android
-          cargo build --release -p savewave-android-jni --target armv7-linux-androideabi
-          cargo build --release -p savewave-android-jni --target x86_64-linux-android
 
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a android/app/src/main/jniLibs/armeabi-v7a android/app/src/main/jniLibs/x86_64
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
           cp target/aarch64-linux-android/release/libsavewave_core.so android/app/src/main/jniLibs/arm64-v8a/libsavewave_core.so
-          cp target/armv7-linux-androideabi/release/libsavewave_core.so android/app/src/main/jniLibs/armeabi-v7a/libsavewave_core.so
-          cp target/x86_64-linux-android/release/libsavewave_core.so android/app/src/main/jniLibs/x86_64/libsavewave_core.so
 
       - name: Validate and prepare signing keystore
         shell: bash
@@ -194,13 +196,13 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
 
-      - name: Verify and package universal APK
+      - name: Verify and package Android APK
         shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          APK="android/app/build/outputs/apk/release/app-universal-release.apk"
-          test -f "$APK" || { echo "::error::Signed universal APK was not produced at $APK"; exit 1; }
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK" || { echo "::error::Signed APK was not produced at $APK"; exit 1; }
           RELEASE_APK="Savewave-${VERSION}-android-universal.apk"
           mkdir -p release-android
           cp "$APK" "release-android/$RELEASE_APK"

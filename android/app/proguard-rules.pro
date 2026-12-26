@@ -8,3 +8,9 @@
 -keep class com.yausername.** { *; }
 -dontwarn com.yausername.**
 -dontwarn org.apache.commons.**
+
+# Keep background update worker & receivers invoked via manifest / WorkManager
+-keep class com.kuberbassi.savewave.updater.UpdateCheckWorker { *; }
+-keep class com.kuberbassi.savewave.updater.InstallResultReceiver { *; }
+-keep class com.kuberbassi.savewave.updater.BootReceiver { *; }
+-dontwarn kotlin.annotations.**
