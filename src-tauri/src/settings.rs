@@ -11,22 +11,11 @@ fn default_true() -> bool {
 pub struct AppSettings {
     #[serde(default = "default_true")]
     pub auto_update: bool,
-    #[serde(default = "default_true")]
-    pub launch_at_startup: bool,
-    #[serde(default = "default_true")]
-    pub close_to_tray: bool,
-    #[serde(default)]
-    pub startup_initialized: bool,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self {
-            auto_update: true,
-            launch_at_startup: true,
-            close_to_tray: true,
-            startup_initialized: false,
-        }
+        Self { auto_update: true }
     }
 }
 
@@ -61,20 +50,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_enable_auto_update_and_autostart() {
+    fn defaults_enable_auto_update() {
         let s = AppSettings::default();
         assert!(s.auto_update);
-        assert!(s.launch_at_startup);
-        assert!(s.close_to_tray);
-        assert!(!s.startup_initialized);
     }
 
     #[test]
-    fn deserializing_partial_json_preserves_defaults() {
-        let s: AppSettings = serde_json::from_str(r#"{"launchAtStartup":false}"#).unwrap();
-        assert!(s.auto_update);
-        assert!(!s.launch_at_startup);
-        assert!(s.close_to_tray);
-        assert!(!s.startup_initialized);
+    fn deserializing_legacy_json_ignores_removed_fields() {
+        let s: AppSettings = serde_json::from_str(
+            r#"{"autoUpdate":false,"launchAtStartup":true,"closeToTray":true,"startupInitialized":true}"#,
+        )
+        .unwrap();
+        assert!(!s.auto_update);
+
+        let partial: AppSettings = serde_json::from_str(r#"{"launchAtStartup":false}"#).unwrap();
+        assert!(partial.auto_update);
     }
 }

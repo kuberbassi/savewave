@@ -171,6 +171,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
     var notice by remember { mutableStateOf<NoticeModal?>(null) }
     var showInstagramLogin by remember { mutableStateOf(false) }
     var updatingEngine by remember { mutableStateOf(false) }
+    var lastUpdateCheckAtMs by remember { mutableStateOf(0L) }
     var autoUpdatingEngine by remember { mutableStateOf(false) }
     var autoUpdateEnabled by remember { mutableStateOf(AppUpdater.isAutoUpdateEnabled(context)) }
     var installingAppUpdate by remember { mutableStateOf(false) }
@@ -673,7 +674,10 @@ fun SavewaveApp(sharedUrl: String? = null) {
                         canUpdate = !resolving && !downloading,
                         onCheckUpdates = {
                             scope.launch {
-                                if (updatingEngine || autoUpdatingEngine || installingAppUpdate || resolving || downloading) return@launch
+                                if (updatingEngine || autoUpdatingEngine || installingAppUpdate || resolving || downloading || notice != null) return@launch
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                if (now - lastUpdateCheckAtMs < 2_500L) return@launch
+                                lastUpdateCheckAtMs = now
                                 updatingEngine = true
                                 try {
                                     val appResult = AppUpdater.checkForUpdate(context)

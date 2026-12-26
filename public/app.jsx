@@ -189,8 +189,10 @@ const SavewaveApp = () => {
   const [visibleHistoryCount, setVisibleHistoryCount] = useState(HISTORY_PAGE_SIZE);
   const engineRef = useRef(window.SavewaveCore.createMediaEngine());
   const [engineStatus, setEngineStatus] = useState({ state: 'checking', platform: engineRef.current.getPlatform(), version: null });
+  const updateCheckInFlightRef = useRef(false);
+  const lastUpdateCheckAtRef = useRef(0);
   const [updatingYtDlp, setUpdatingYtDlp] = useState(false);
-  const [desktopSettings, setDesktopSettings] = useState({ autoUpdate: true, launchAtStartup: true, closeToTray: true });
+  const [desktopSettings, setDesktopSettings] = useState({ autoUpdate: true });
   const [updateInfo, setUpdateInfo] = useState(null);
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [updateProgress, setUpdateProgress] = useState(null);
@@ -351,18 +353,41 @@ const SavewaveApp = () => {
   };
 
   useEffect(() => {
-    if (engineStatus.state === 'ready' || engineStatus.platform === 'web' || document.hidden) return undefined;
+    if (engineStatus.state === 'ready' || engineStatus.platform === 'web') return undefined;
     const delay = engineStatus.state === 'checking' ? 800 : 2500;
     if (engineStatus.state === 'missing' && engineRetryCountRef.current >= 5) return undefined;
-    const timer = setInterval(() => {
-      if (engineStatus.state === 'missing') engineRetryCountRef.current += 1;
-      if (engineStatus.state === 'missing' && engineRetryCountRef.current > 5) {
+    let timer = null;
+    const stop = () => {
+      if (timer !== null) {
         clearInterval(timer);
-        return;
+        timer = null;
       }
-      checkEngine(true);
-    }, delay);
-    return () => clearInterval(timer);
+    };
+    const start = () => {
+      if (document.hidden || timer !== null) return;
+      timer = setInterval(() => {
+        if (document.hidden) {
+          stop();
+          return;
+        }
+        if (engineStatus.state === 'missing') engineRetryCountRef.current += 1;
+        if (engineStatus.state === 'missing' && engineRetryCountRef.current > 5) {
+          stop();
+          return;
+        }
+        checkEngine(true);
+      }, delay);
+    };
+    const onVisibility = () => {
+      if (document.hidden) stop();
+      else start();
+    };
+    start();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [engineStatus.state, engineStatus.platform]);
 
   const navigateToTab = (tabName) => {
@@ -505,6 +530,7 @@ const SavewaveApp = () => {
     resolveRequestRef.current = controller;
     const timeout = setTimeout(() => controller.abort(), RESOLVE_TIMEOUT_MS);
     const progressTimer = setInterval(() => {
+      if (document.hidden) return;
       setResolveProgress((value) => Math.min(value + Math.max(2, (88 - value) * 0.12), 88));
     }, 350);
 
@@ -976,7 +1002,10 @@ const SavewaveApp = () => {
                     </p>
                   </div>
                   <RigButton variant="red" disabled={updatingYtDlp || installingUpdate || loading || downloading} onClick={async () => {
-                    if (updatingYtDlp || installingUpdate) return;
+                    if (updateCheckInFlightRef.current || updatingYtDlp || installingUpdate) return;
+                    if (Date.now() - lastUpdateCheckAtRef.current < 2500) return;
+                    lastUpdateCheckAtRef.current = Date.now();
+                    updateCheckInFlightRef.current = true;
                     setUpdatingYtDlp(true);
                     setUpdateError(null);
                     try {
@@ -1040,7 +1069,7 @@ const SavewaveApp = () => {
                       const msg = err?.message || 'Could not complete the update check. Please try again.';
                       setUpdateError(msg);
                       showAlert(msg, 'UPDATE CHECK');
-                    } finally { setUpdatingYtDlp(false); }
+                    } finally { updateCheckInFlightRef.current = false; setUpdatingYtDlp(false); }
                   }}>{installingUpdate ? `INSTALLING ${updateProgress?.percent || 0}%` : updatingYtDlp ? 'CHECKING...' : updateInfo?.updateAvailable ? `INSTALL v${updateInfo.latestVersion}` : 'CHECK FOR UPDATES'}</RigButton>
                 </div>
                 {engineStatus.platform === 'desktop' && (
@@ -1053,15 +1082,6 @@ const SavewaveApp = () => {
                         className="accent-[#e03d27] w-4 h-4 cursor-pointer"
                       />
                       <span>Automatic silent updates</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(desktopSettings.launchAtStartup)}
-                        onChange={(e) => updateDesktopSetting({ launchAtStartup: e.target.checked })}
-                        className="accent-[#e03d27] w-4 h-4 cursor-pointer"
-                      />
-                      <span>Launch at login (minimized to tray)</span>
                     </label>
                   </div>
                 )}

@@ -41,6 +41,6 @@ export interface PlatformCapabilities {
 }
 export interface EngineStatus { available: boolean; initializing?: boolean; version: string; engineVersion?: string; ffmpegVersion?: string; updateAvailable?: boolean; error?: string; }
 export interface ReleaseInfo { version: string; downloadUrl: string; windowsDownloadUrl?: string; androidDownloadUrl?: string; releaseUrl: string; changelogUrl: string; summary: string; updateAvailable: boolean; }
-export interface DesktopSettings { autoUpdate: boolean; launchAtStartup: boolean; closeToTray: boolean; startupInitialized?: boolean; }
+export interface DesktopSettings { autoUpdate: boolean; }
 export interface DesktopUpdateInfo { currentVersion: string; latestVersion: string; updateAvailable: boolean; releaseUrl: string; downloadUrl: string | null; assetName: string | null; assetSize: number; sha256Digest: string | null; notes: string; }
 export interface DesktopUpdateProgress { stage: string; downloadedBytes: number; totalBytes: number; percent: number; }

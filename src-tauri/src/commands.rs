@@ -3,7 +3,6 @@ use crate::sidecar::{
     check_engine_status, instagram_cookie_path, resolve_media_with_sidecar, start_download_job,
     JobStore,
 };
-use crate::startup;
 use crate::updater::{self, UpdateInfo};
 use savewave_core::models::{
     DownloadProgress, DownloadRequest, DownloadState, EngineStatus, MediaMode,
@@ -13,7 +12,6 @@ use savewave_core::updater::is_trusted_external_url;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::menu::{CheckMenuItem, MenuItem};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
@@ -23,9 +21,6 @@ pub struct AppState {
     pub http: reqwest::Client,
     pub settings: Mutex<AppSettings>,
     pub latest_update: Mutex<Option<UpdateInfo>>,
-    pub tray_startup_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
-    pub tray_auto_update_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
-    pub tray_check_update_item: Mutex<Option<MenuItem<tauri::Wry>>>,
 }
 
 #[tauri::command]
@@ -58,18 +53,11 @@ pub fn save_settings(
         .lock()
         .map_err(|_| "Settings lock unavailable".to_string())?;
 
-    if current.launch_at_startup != next.launch_at_startup {
-        startup::set_enabled(next.launch_at_startup)?;
-    }
-
-    let mut to_save = next;
-    to_save.startup_initialized = current.startup_initialized;
+    let to_save = next;
     settings::save_settings(&state.app_data_dir, &to_save)?;
     *current = to_save.clone();
     drop(current);
 
-    crate::update_tray_startup(&app, to_save.launch_at_startup);
-    crate::update_tray_auto_update(&app, to_save.auto_update);
     let _ = app.emit("settings-changed", to_save.clone());
 
     if to_save.auto_update {

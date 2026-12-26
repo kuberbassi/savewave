@@ -34,5 +34,5 @@ Configure these under **Settings → Secrets and variables → Actions** for sig
 
 ## Auto-updates
 
-- **Desktop (Windows)**: Queries `https://api.github.com/repos/kuberbassi/savewave/releases/latest` 10s after launch and every 6h, selects `*-windows-x64-setup.exe`, verifies the release download URL allowlist and SHA-256 digest, downloads to `app_data_dir/updates/`, runs the per-user NSIS installer silently (`/S /UPDATE /R`), and cleans up `updates/` on next start. Enabled by default (`autoUpdate: true`), with launch-at-login enabled by default (`--autostart`, minimized to tray).
+- **Desktop (Windows)**: Queries `https://api.github.com/repos/kuberbassi/savewave/releases/latest` 10s after launch and every 6h while the app is open, selects `*-windows-x64-setup.exe`, verifies the release download URL allowlist and SHA-256 digest, downloads to `app_data_dir/updates/`, runs the per-user NSIS installer silently (`/S /UPDATE /R`), and cleans up `updates/` on next start. Enabled by default (`autoUpdate: true`).
 - **Android**: Checks GitHub latest release on app start and every 6h via WorkManager (plus rescheduling on boot), selects `*-android-universal.apk`, verifies SHA-256, and installs through a `PackageInstaller` session with `USER_ACTION_NOT_REQUIRED` on Android 12+ (falling back to the system install prompt on older Android).
