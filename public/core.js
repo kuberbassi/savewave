@@ -1073,7 +1073,16 @@ var SavewaveCore = (() => {
   // src/core/platform/external.ts
   var allowedExternalHosts = /* @__PURE__ */ new Set(["github.com", "kuberbassi.com", "www.kuberbassi.com"]);
   async function openExternal(value) {
-    const url = new URL(value);
+    const trimmed = value.trim();
+    if (trimmed.toLowerCase() === "mailto:me@kuberbassi.com") {
+      if (hasTauriRuntime()) {
+        await window.__TAURI__.core.invoke("open_external", { url: trimmed });
+        return;
+      }
+      window.open(trimmed, "_blank", "noopener,noreferrer");
+      return;
+    }
+    const url = new URL(trimmed);
     if (url.protocol !== "https:" || !allowedExternalHosts.has(url.hostname.toLowerCase())) {
       throw new Error("External link is not allowed.");
     }

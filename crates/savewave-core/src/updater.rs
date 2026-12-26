@@ -15,7 +15,11 @@ const TRUSTED_HOSTS: &[&str] = &[
 ];
 
 pub fn is_trusted_external_url(raw: &str) -> bool {
-    let Ok(url) = Url::parse(raw) else {
+    let trimmed = raw.trim();
+    if trimmed.eq_ignore_ascii_case("mailto:me@kuberbassi.com") {
+        return true;
+    }
+    let Ok(url) = Url::parse(trimmed) else {
         return false;
     };
     if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {

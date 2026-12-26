@@ -1201,7 +1201,25 @@ const SavewaveApp = () => {
       launchAtStartup: e.target.checked
     }),
     className: "accent-[#e03d27] w-4 h-4 cursor-pointer"
-  }), /*#__PURE__*/React.createElement("span", null, "Launch at login (minimized to tray)"))))))), /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement("span", null, "Launch at login (minimized to tray)"))), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10 font-mono text-xs text-zinc-400"
+  }, /*#__PURE__*/React.createElement("span", null, "Built by ", /*#__PURE__*/React.createElement("strong", {
+    className: "text-zinc-200 font-semibold"
+  }, "Kuber Bassi")), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-wrap items-center gap-3"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => window.SavewaveCore.openExternal('https://github.com/kuberbassi/savewave'),
+    className: "hover:text-white transition-colors cursor-pointer"
+  }, "GITHUB"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => window.SavewaveCore.openExternal('https://kuberbassi.com'),
+    className: "hover:text-white transition-colors cursor-pointer"
+  }, "KUBERBASSI.COM"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => window.SavewaveCore.openExternal('mailto:me@kuberbassi.com'),
+    className: "hover:text-white transition-colors cursor-pointer"
+  }, "ME@KUBERBASSI.COM"))))))), /*#__PURE__*/React.createElement("div", {
     className: "app-wordmark"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",

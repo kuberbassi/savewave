@@ -1065,6 +1065,14 @@ const SavewaveApp = () => {
                     </label>
                   </div>
                 )}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10 font-mono text-xs text-zinc-400">
+                  <span>Built by <strong className="text-zinc-200 font-semibold">Kuber Bassi</strong></span>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button type="button" onClick={() => window.SavewaveCore.openExternal('https://github.com/kuberbassi/savewave')} className="hover:text-white transition-colors cursor-pointer">GITHUB</button>
+                    <button type="button" onClick={() => window.SavewaveCore.openExternal('https://kuberbassi.com')} className="hover:text-white transition-colors cursor-pointer">KUBERBASSI.COM</button>
+                    <button type="button" onClick={() => window.SavewaveCore.openExternal('mailto:me@kuberbassi.com')} className="hover:text-white transition-colors cursor-pointer">ME@KUBERBASSI.COM</button>
+                  </div>
+                </div>
               </div>
             </RigCard>
           )}

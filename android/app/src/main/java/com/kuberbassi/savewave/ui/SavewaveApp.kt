@@ -216,9 +216,9 @@ fun SavewaveApp(sharedUrl: String? = null) {
                     notice = NoticeModal(
                         title = "UPDATE FAILED",
                         message = result.reason,
-                        primaryLabel = "DOWNLOAD APK",
+                        primaryLabel = "RELEASE PAGE",
                         onPrimary = {
-                            openExternal(info.downloadUrl ?: info.releaseUrl)
+                            openExternal(info.releaseUrl)
                             notice = null
                         },
                     )
@@ -1460,6 +1460,38 @@ private fun PrivacyPage(
                             color = Color.White,
                             fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                         )
+                    }
+                    val creditsContext = LocalContext.current
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Built by Kuber Bassi",
+                        color = TextMuted,
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 12.sp,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        listOf(
+                            "GITHUB" to "https://github.com/kuberbassi/savewave",
+                            "KUBERBASSI.COM" to "https://kuberbassi.com",
+                            "ME@KUBERBASSI.COM" to "mailto:me@kuberbassi.com",
+                        ).forEach { (label, url) ->
+                            Text(
+                                text = label,
+                                color = TextSecondary,
+                                fontFamily = SpaceGrotesk,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                modifier = Modifier.clickable {
+                                    runCatching {
+                                        creditsContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }

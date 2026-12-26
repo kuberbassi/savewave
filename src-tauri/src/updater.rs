@@ -210,6 +210,7 @@ pub fn is_allowed_release_download_url(url: &str) -> bool {
     let trimmed = url.trim();
     trimmed.starts_with("https://github.com/kuberbassi/savewave/releases/download/")
         || trimmed.starts_with("https://objects.githubusercontent.com/")
+        || trimmed.starts_with("https://release-assets.githubusercontent.com/")
 }
 
 pub async fn download_installer(

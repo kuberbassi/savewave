@@ -90,7 +90,8 @@ object AppUpdater {
     fun isAllowedDownloadUrl(url: String): Boolean {
         val trimmed = url.trim()
         return trimmed.startsWith("https://github.com/kuberbassi/savewave/releases/download/") ||
-            trimmed.startsWith("https://objects.githubusercontent.com/")
+            trimmed.startsWith("https://objects.githubusercontent.com/") ||
+            trimmed.startsWith("https://release-assets.githubusercontent.com/")
     }
 
     fun selectApkAsset(assets: JSONArray): SelectedAsset? {
