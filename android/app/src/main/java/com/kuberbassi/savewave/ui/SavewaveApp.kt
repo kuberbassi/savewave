@@ -1463,34 +1463,76 @@ private fun PrivacyPage(
                     }
                     val creditsContext = LocalContext.current
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Built by Kuber Bassi",
-                        color = TextMuted,
-                        fontFamily = SpaceGrotesk,
-                        fontSize = 12.sp,
-                    )
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        listOf(
-                            "GITHUB" to "https://github.com/kuberbassi/savewave",
-                            "KUBERBASSI.COM" to "https://kuberbassi.com",
-                            "ME@KUBERBASSI.COM" to "mailto:me@kuberbassi.com",
-                        ).forEach { (label, url) ->
-                            Text(
-                                text = label,
-                                color = TextSecondary,
-                                fontFamily = SpaceGrotesk,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                modifier = Modifier.clickable {
-                                    runCatching {
-                                        creditsContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                    }
-                                },
+                        Row(
+                            modifier = Modifier.clickable {
+                                runCatching {
+                                    creditsContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://kuberbassi.com")))
+                                }
+                            },
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.foundation.Image(
+                                imageVector = androidx.compose.ui.graphics.vector.ImageVector.Builder(
+                                    name = "Copyright",
+                                    defaultWidth = 14.dp,
+                                    defaultHeight = 14.dp,
+                                    viewportWidth = 256f,
+                                    viewportHeight = 256f,
+                                ).addPath(
+                                    pathData = androidx.compose.ui.graphics.vector.PathParser().parsePathString(
+                                        "M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216ZM96,128a32,32,0,0,0,57.6,19.2,8,8,0,0,1,12.8,9.61,48,48,0,1,1,0-57.62,8,8,0,0,1-12.8,9.61A32,32,0,0,0,96,128Z"
+                                    ).toNodes(),
+                                    fill = androidx.compose.ui.graphics.SolidColor(TextMuted),
+                                ).build(),
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
                             )
+                            Text("Kuber Bassi", color = TextSecondary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            listOf(
+                                Triple("GitHub", "https://github.com/kuberbassi/savewave", "M208.31,75.68A59.78,59.78,0,0,0,202.93,28,8,8,0,0,0,196,24a59.75,59.75,0,0,0-48,24H124A59.75,59.75,0,0,0,76,24a8,8,0,0,0-6.93,4,59.78,59.78,0,0,0-5.38,47.68A58.14,58.14,0,0,0,56,104v8a56.06,56.06,0,0,0,48.44,55.47A39.8,39.8,0,0,0,96,192v8H72a24,24,0,0,1-24-24A40,40,0,0,0,8,136a8,8,0,0,0,0,16,24,24,0,0,1,24,24,40,40,0,0,0,40,40H96v16a8,8,0,0,0,16,0V192a24,24,0,0,1,48,0v40a8,8,0,0,0,16,0V192a39.8,39.8,0,0,0-8.44-24.53A56.06,56.06,0,0,0,216,112v-8A58.14,58.14,0,0,0,208.31,75.68ZM200,112a40,40,0,0,1-40,40H112a40,40,0,0,1-40-40v-8a41.74,41.74,0,0,1,6.9-22.48A8,8,0,0,0,80,73.83a43.81,43.81,0,0,1,.79-33.58,43.88,43.88,0,0,1,32.32,20.06A8,8,0,0,0,119.82,64h32.35a8,8,0,0,0,6.74-3.69,43.87,43.87,0,0,1,32.32-20.06A43.81,43.81,0,0,1,192,73.83a8.09,8.09,0,0,0,1,7.65A41.72,41.72,0,0,1,200,104Z"),
+                                Triple("Email", "mailto:me@kuberbassi.com", "M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM203.43,64,128,133.15,52.57,64ZM216,192H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z"),
+                            ).forEach { (desc, url, pathData) ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.05f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                                        .clickable {
+                                            runCatching {
+                                                creditsContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    androidx.compose.foundation.Image(
+                                        imageVector = androidx.compose.ui.graphics.vector.ImageVector.Builder(
+                                            name = desc,
+                                            defaultWidth = 17.dp,
+                                            defaultHeight = 17.dp,
+                                            viewportWidth = 256f,
+                                            viewportHeight = 256f,
+                                        ).addPath(
+                                            pathData = androidx.compose.ui.graphics.vector.PathParser().parsePathString(pathData).toNodes(),
+                                            fill = androidx.compose.ui.graphics.SolidColor(Color.White),
+                                        ).build(),
+                                        contentDescription = desc,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -1202,24 +1202,48 @@ const SavewaveApp = () => {
     }),
     className: "accent-[#e03d27] w-4 h-4 cursor-pointer"
   }), /*#__PURE__*/React.createElement("span", null, "Launch at login (minimized to tray)"))), /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10 font-mono text-xs text-zinc-400"
-  }, /*#__PURE__*/React.createElement("span", null, "Built by ", /*#__PURE__*/React.createElement("strong", {
-    className: "text-zinc-200 font-semibold"
-  }, "Kuber Bassi")), /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap items-center gap-3"
+    className: "flex items-center justify-between gap-3 pt-3 border-t border-white/10"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => window.SavewaveCore.openExternal('https://kuberbassi.com'),
+    title: "kuberbassi.com",
+    className: "inline-flex items-center gap-1.5 font-mono text-xs text-zinc-400 hover:text-white transition-colors cursor-pointer"
+  }, /*#__PURE__*/React.createElement("svg", {
+    viewBox: "0 0 256 256",
+    fill: "currentColor",
+    className: "w-3.5 h-3.5 opacity-75",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("path", {
+    d: "M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216ZM96,128a32,32,0,0,0,57.6,19.2,8,8,0,0,1,12.8,9.61,48,48,0,1,1,0-57.62,8,8,0,0,1-12.8,9.61A32,32,0,0,0,96,128Z"
+  })), /*#__PURE__*/React.createElement("span", null, "Kuber Bassi")), /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center gap-2"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => window.SavewaveCore.openExternal('https://github.com/kuberbassi/savewave'),
-    className: "hover:text-white transition-colors cursor-pointer"
-  }, "GITHUB"), /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    onClick: () => window.SavewaveCore.openExternal('https://kuberbassi.com'),
-    className: "hover:text-white transition-colors cursor-pointer"
-  }, "KUBERBASSI.COM"), /*#__PURE__*/React.createElement("button", {
+    "aria-label": "Savewave on GitHub",
+    title: "GitHub",
+    className: "inline-flex items-center justify-center w-8 h-8 rounded-full border border-white/10 bg-white/[0.04] text-zinc-300 hover:text-white hover:border-white/25 hover:bg-white/[0.09] transition-colors cursor-pointer"
+  }, /*#__PURE__*/React.createElement("svg", {
+    viewBox: "0 0 256 256",
+    fill: "currentColor",
+    className: "w-4 h-4",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("path", {
+    d: "M208.31,75.68A59.78,59.78,0,0,0,202.93,28,8,8,0,0,0,196,24a59.75,59.75,0,0,0-48,24H124A59.75,59.75,0,0,0,76,24a8,8,0,0,0-6.93,4,59.78,59.78,0,0,0-5.38,47.68A58.14,58.14,0,0,0,56,104v8a56.06,56.06,0,0,0,48.44,55.47A39.8,39.8,0,0,0,96,192v8H72a24,24,0,0,1-24-24A40,40,0,0,0,8,136a8,8,0,0,0,0,16,24,24,0,0,1,24,24,40,40,0,0,0,40,40H96v16a8,8,0,0,0,16,0V192a24,24,0,0,1,48,0v40a8,8,0,0,0,16,0V192a39.8,39.8,0,0,0-8.44-24.53A56.06,56.06,0,0,0,216,112v-8A58.14,58.14,0,0,0,208.31,75.68ZM200,112a40,40,0,0,1-40,40H112a40,40,0,0,1-40-40v-8a41.74,41.74,0,0,1,6.9-22.48A8,8,0,0,0,80,73.83a43.81,43.81,0,0,1,.79-33.58,43.88,43.88,0,0,1,32.32,20.06A8,8,0,0,0,119.82,64h32.35a8,8,0,0,0,6.74-3.69,43.87,43.87,0,0,1,32.32-20.06A43.81,43.81,0,0,1,192,73.83a8.09,8.09,0,0,0,1,7.65A41.72,41.72,0,0,1,200,104Z"
+  }))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => window.SavewaveCore.openExternal('mailto:me@kuberbassi.com'),
-    className: "hover:text-white transition-colors cursor-pointer"
-  }, "ME@KUBERBASSI.COM"))))))), /*#__PURE__*/React.createElement("div", {
+    "aria-label": "Email me@kuberbassi.com",
+    title: "me@kuberbassi.com",
+    className: "inline-flex items-center justify-center w-8 h-8 rounded-full border border-white/10 bg-white/[0.04] text-zinc-300 hover:text-white hover:border-white/25 hover:bg-white/[0.09] transition-colors cursor-pointer"
+  }, /*#__PURE__*/React.createElement("svg", {
+    viewBox: "0 0 256 256",
+    fill: "currentColor",
+    className: "w-4 h-4",
+    "aria-hidden": "true"
+  }, /*#__PURE__*/React.createElement("path", {
+    d: "M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM203.43,64,128,133.15,52.57,64ZM216,192H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z"
+  }))))))))), /*#__PURE__*/React.createElement("div", {
     className: "app-wordmark"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
