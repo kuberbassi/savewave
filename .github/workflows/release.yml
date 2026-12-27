@@ -22,7 +22,7 @@ on:
           - major
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
@@ -216,11 +216,20 @@ jobs:
           name: savewave-android
           path: release-android/*
 
+      - name: Remove signing material
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/savewave-release.jks"
+
   release:
     needs: [prepare, windows, android]
     if: needs.prepare.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v6
         with:
@@ -240,10 +249,20 @@ jobs:
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          test -f "release-artifacts/Savewave-${VERSION}-windows-x64-setup.exe"
-          test -f "release-artifacts/Savewave-${VERSION}-android-universal.apk"
-          (cd release-artifacts && sha256sum Savewave-* > checksums-sha256.txt)
+          set -euo pipefail
+          WIN="release-artifacts/Savewave-${VERSION}-windows-x64-setup.exe"
+          APK="release-artifacts/Savewave-${VERSION}-android-universal.apk"
+          test -s "$WIN"
+          test -s "$APK"
+          test "$(od -An -tx1 -N2 "$WIN" | tr -d ' \n')" = "4d5a"
+          test "$(od -An -tx1 -N2 "$APK" | tr -d ' \n')" = "504b"
+          (cd release-artifacts && sha256sum Savewave-* > checksums-sha256.txt && sha256sum -c checksums-sha256.txt)
           cat release-artifacts/checksums-sha256.txt
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release-artifacts/*
 
       - name: Create tag and publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -269,4 +288,5 @@ jobs:
             exit 0
           fi
           git commit -m "chore(release): ${TAG} [skip ci]"
+          git pull --rebase origin main
           git push origin HEAD:main
