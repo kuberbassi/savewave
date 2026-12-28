@@ -1,6 +1,6 @@
 import { hasTauriRuntime } from './tauri';
 
-const allowedExternalHosts = new Set(['github.com', 'kuberbassi.com', 'www.kuberbassi.com']);
+const allowedExternalHosts = new Set(['github.com', 'kuberbassi.com', 'www.kuberbassi.com', 'savewave.kuberbassi.com']);
 
 export async function openExternal(value: string): Promise<void> {
   const trimmed = value.trim();

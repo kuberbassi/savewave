@@ -1128,7 +1128,7 @@ var SavewaveCore = (() => {
   }
 
   // src/core/platform/external.ts
-  var allowedExternalHosts = /* @__PURE__ */ new Set(["github.com", "kuberbassi.com", "www.kuberbassi.com"]);
+  var allowedExternalHosts = /* @__PURE__ */ new Set(["github.com", "kuberbassi.com", "www.kuberbassi.com", "savewave.kuberbassi.com"]);
   async function openExternal(value) {
     const trimmed = value.trim();
     if (trimmed.toLowerCase() === "mailto:me@kuberbassi.com") {

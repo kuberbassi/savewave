@@ -58,6 +58,15 @@ impl Aria2Manager {
         }
     }
 
+    pub async fn is_running(&self) -> bool {
+        self.daemon
+            .lock()
+            .await
+            .as_mut()
+            .map(|d| d.child.try_wait().ok().flatten().is_none())
+            .unwrap_or(false)
+    }
+
     pub async fn status(&self) -> Aria2Status {
         let Some(bin) = resolve_aria2_binary() else {
             return Aria2Status {
@@ -72,15 +81,8 @@ impl Aria2Manager {
             };
         };
 
-        let running = self
-            .daemon
-            .lock()
-            .await
-            .as_mut()
-            .map(|d| d.child.try_wait().ok().flatten().is_none())
-            .unwrap_or(false);
-
-        let version = probe_aria2_version(&bin).await;
+        let running = self.is_running().await;
+        let version = probe_aria2_version_cached(&bin).await;
         Aria2Status {
             available: version.is_some() || bin.exists(),
             version,
@@ -342,6 +344,23 @@ pub fn resolve_aria2_binary() -> Option<PathBuf> {
         }
     }
     None
+}
+
+pub async fn probe_aria2_version_cached(bin: &Path) -> Option<String> {
+    static CACHE: std::sync::Mutex<Option<(PathBuf, u64, String)>> = std::sync::Mutex::new(None);
+    let len = std::fs::metadata(bin).ok().map(|m| m.len()).unwrap_or(0);
+    if let Ok(guard) = CACHE.lock() {
+        if let Some((cached_path, cached_len, cached_ver)) = guard.as_ref() {
+            if cached_path == bin && *cached_len == len {
+                return Some(cached_ver.clone());
+            }
+        }
+    }
+    let version = probe_aria2_version(bin).await?;
+    if let Ok(mut guard) = CACHE.lock() {
+        *guard = Some((bin.to_path_buf(), len, version.clone()));
+    }
+    Some(version)
 }
 
 async fn probe_aria2_version(bin: &Path) -> Option<String> {

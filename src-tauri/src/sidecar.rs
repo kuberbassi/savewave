@@ -322,6 +322,7 @@ pub async fn update_ytdlp(force: bool) -> Result<String, String> {
     tokio::fs::write(&stamp, "ok")
         .await
         .map_err(|e| e.to_string())?;
+    invalidate_version_cache().await;
     let message = String::from_utf8_lossy(&output.stdout).trim().to_string();
     Ok(if message.is_empty() {
         "Update check complete.".to_string()
@@ -405,30 +406,60 @@ pub fn instagram_cookie_path() -> PathBuf {
     })
 }
 
+static VERSION_CACHE: Mutex<Option<CachedVersions>> = Mutex::const_new(None);
+
+#[derive(Clone)]
+struct CachedVersions {
+    ytdlp_path: PathBuf,
+    ytdlp_len: u64,
+    ytdlp_ver: String,
+    ffmpeg_path: PathBuf,
+    ffmpeg_len: u64,
+    ffmpeg_ver: String,
+}
+
+pub async fn invalidate_version_cache() {
+    *VERSION_CACHE.lock().await = None;
+}
+
 pub async fn check_engine_status() -> EngineStatus {
     let ytdlp = resolve_binary("yt-dlp");
     let ffmpeg = resolve_binary("ffmpeg");
+    let ytdlp_len = tokio::fs::metadata(&ytdlp).await.ok().map(|m| m.len()).unwrap_or(0);
+    let ffmpeg_len = tokio::fs::metadata(&ffmpeg).await.ok().map(|m| m.len()).unwrap_or(0);
+
+    let aria2_info = match crate::aria2::resolve_aria2_binary() {
+        Some(bin) => {
+            let ver = crate::aria2::probe_aria2_version_cached(&bin).await;
+            (ver.is_some() || bin.exists(), ver)
+        }
+        None => (false, None),
+    };
+
+    if let Some(cached) = VERSION_CACHE.lock().await.clone() {
+        if cached.ytdlp_path == ytdlp
+            && cached.ytdlp_len == ytdlp_len
+            && cached.ffmpeg_path == ffmpeg
+            && cached.ffmpeg_len == ffmpeg_len
+        {
+            return EngineStatus {
+                available: true,
+                initializing: false,
+                version: APP_VERSION.to_string(),
+                engine_version: Some(cached.ytdlp_ver),
+                ffmpeg_version: Some(cached.ffmpeg_ver),
+                aria2_available: aria2_info.0,
+                aria2_version: aria2_info.1,
+                update_available: false,
+                error: None,
+            };
+        }
+    }
 
     let (yt_out, ff_out) = tokio::join!(
         new_command(&ytdlp).arg("--version").output(),
         new_command(&ffmpeg).arg("-version").output(),
     );
-    let aria2_info = match crate::aria2::resolve_aria2_binary() {
-        Some(bin) => {
-            let out = new_command(&bin).arg("--version").kill_on_drop(true).output().await;
-            match out {
-                Ok(o) if o.status.success() => {
-                    let ver = String::from_utf8_lossy(&o.stdout)
-                        .lines()
-                        .next()
-                        .map(|s| s.trim().strip_prefix("aria2 version ").unwrap_or(s.trim()).to_string());
-                    (true, ver)
-                }
-                _ => (false, None),
-            }
-        }
-        None => (false, None),
-    };
 
     match (yt_out, ff_out) {
         (Ok(y), Ok(f)) if y.status.success() && f.status.success() => {
@@ -439,6 +470,14 @@ pub async fn check_engine_status() -> EngineStatus {
                 .unwrap_or("bundled")
                 .trim()
                 .to_string();
+            *VERSION_CACHE.lock().await = Some(CachedVersions {
+                ytdlp_path: ytdlp,
+                ytdlp_len,
+                ytdlp_ver: engine_version.clone(),
+                ffmpeg_path: ffmpeg,
+                ffmpeg_len,
+                ffmpeg_ver: ffmpeg_version.clone(),
+            });
             EngineStatus {
                 available: true,
                 initializing: false,
@@ -748,6 +787,8 @@ pub async fn start_download_job(
         args.push("--no-playlist".into());
     }
     args.extend([
+        "--no-simulate".into(),
+        "--progress".into(),
         "--newline".into(),
         "--progress-template".into(),
         YTDLP_PROGRESS_TEMPLATE.into(),

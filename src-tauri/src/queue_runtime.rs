@@ -6,7 +6,7 @@ use crate::sidecar::{
 use savewave_core::direct::{download_direct_to_dir, DirectDownloadConfig};
 use savewave_core::errors::{classify_error_text, ErrorCode};
 use savewave_core::filename::sanitize_filename;
-use savewave_core::models::MediaMode;
+use savewave_core::models::{MediaMode, MediaSource};
 use savewave_core::quality::{automatic_format_arguments, create_download_policy};
 use savewave_core::queue::{
     classify_queue_engine, derive_queue_title, load_queue, parse_batch_urls, save_queue_atomic,
@@ -19,13 +19,15 @@ use savewave_core::sources::{
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Child;
 use tokio::sync::Mutex;
+
+const ARIA2_IDLE_SHUTDOWN_SECS: u64 = 30;
 
 fn now_ms() -> i64 {
     SystemTime::now()
@@ -50,6 +52,7 @@ pub struct QueueManager {
     data: Arc<Mutex<QueueStoreData>>,
     controls: Arc<Mutex<HashMap<String, ActiveControl>>>,
     aria2: Arc<Aria2Manager>,
+    aria2_idle_gen: Arc<AtomicU64>,
 }
 
 impl QueueManager {
@@ -61,7 +64,37 @@ impl QueueManager {
             data: Arc::new(Mutex::new(loaded)),
             controls: Arc::new(Mutex::new(HashMap::new())),
             aria2,
+            aria2_idle_gen: Arc::new(AtomicU64::new(0)),
         }
+    }
+
+    pub async fn has_aria2_work(&self) -> bool {
+        let guard = self.data.lock().await;
+        guard.items.iter().any(|i| {
+            i.engine == QueueEngine::Aria2
+                && matches!(
+                    i.state,
+                    QueueItemState::Queued | QueueItemState::Active | QueueItemState::Verifying
+                )
+        })
+    }
+
+    /// Shuts down the idle aria2c RPC daemon immediately when no torrent/magnet work is queued or running.
+    pub async fn shutdown_aria2_if_idle(&self) {
+        if !self.has_aria2_work().await && self.aria2.is_running().await {
+            self.aria2.shutdown().await;
+        }
+    }
+
+    fn schedule_aria2_idle_shutdown(self: &Arc<Self>) {
+        let gen_id = self.aria2_idle_gen.fetch_add(1, Ordering::SeqCst) + 1;
+        let mgr = Arc::clone(self);
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(ARIA2_IDLE_SHUTDOWN_SECS)).await;
+            if mgr.aria2_idle_gen.load(Ordering::SeqCst) == gen_id {
+                mgr.shutdown_aria2_if_idle().await;
+            }
+        });
     }
 
     pub async fn snapshot(&self) -> QueueStoreData {
@@ -117,13 +150,27 @@ impl QueueManager {
 
                 let engine = classify_queue_engine(&url);
                 let title = derive_queue_title(&url);
+                // Smart per-link mode: audio-only platforms always use Audio even in mixed batches.
+                let effective_mode = if engine == QueueEngine::YtDlp
+                    && matches!(
+                        detect_source(&url),
+                        MediaSource::Spotify | MediaSource::Soundcloud
+                    )
+                {
+                    MediaMode::Audio
+                } else {
+                    mode
+                };
+                if engine == QueueEngine::Aria2 {
+                    self.aria2_idle_gen.fetch_add(1, Ordering::SeqCst);
+                }
                 guard.items.insert(
                     0,
                     QueueItem {
                         id: uuid::Uuid::new_v4().to_string(),
                         url,
                         title,
-                        mode,
+                        mode: effective_mode,
                         engine,
                         state: QueueItemState::Queued,
                         percent: Some(0.0),
@@ -148,7 +195,7 @@ impl QueueManager {
         Ok((self.snapshot().await, added, rejected))
     }
 
-    pub async fn pause(&self, app: &AppHandle, id: &str) -> Result<QueueStoreData, String> {
+    pub async fn pause(self: &Arc<Self>, app: &AppHandle, id: &str) -> Result<QueueStoreData, String> {
         let gid_opt = {
             let mut guard = self.data.lock().await;
             let item = guard
@@ -185,6 +232,8 @@ impl QueueManager {
                 }
             }
         }
+        self.schedule_dispatch(app.clone());
+        self.schedule_aria2_idle_shutdown();
         Ok(self.snapshot().await)
     }
 
@@ -210,7 +259,7 @@ impl QueueManager {
         self.resume(app, id).await
     }
 
-    pub async fn remove(&self, app: &AppHandle, id: &str) -> Result<QueueStoreData, String> {
+    pub async fn remove(self: &Arc<Self>, app: &AppHandle, id: &str) -> Result<QueueStoreData, String> {
         let gid_opt = {
             let guard = self.data.lock().await;
             guard
@@ -245,6 +294,8 @@ impl QueueManager {
             guard.clone()
         };
         self.persist_and_emit(app, &snap).await;
+        self.schedule_dispatch(app.clone());
+        self.schedule_aria2_idle_shutdown();
         Ok(snap)
     }
 
@@ -387,18 +438,60 @@ impl QueueManager {
             return;
         }
         let source = detect_source(&item.url);
-        let policy = create_download_policy(item.mode, Some(source));
+        let mut target_url = canonical_media_url(&item.url);
+        let mut display_title = item.title.clone();
+        let mut effective_mode = item.mode;
+
+        // Spotify tracks must be matched to a downloadable recording before invoking yt-dlp.
+        if source == MediaSource::Spotify {
+            effective_mode = MediaMode::Audio;
+            match savewave_core::spotify::resolve_spotify_smart_match(&item.url).await {
+                Ok(resolved) if !resolved.source_url.trim().is_empty() => {
+                    target_url = resolved.source_url;
+                    if !resolved.title.trim().is_empty() {
+                        display_title = resolved.title.clone();
+                        let mut guard = self.data.lock().await;
+                        if let Some(slot) = guard.items.iter_mut().find(|i| i.id == item.id) {
+                            slot.title = resolved.title;
+                            slot.mode = MediaMode::Audio;
+                            slot.updated_at_ms = now_ms();
+                            let _ = app.emit("queue-updated", guard.clone());
+                        }
+                    }
+                }
+                Ok(_) => {
+                    self.finish_error(
+                        &app,
+                        &item.id,
+                        "Could not match this Spotify track.".to_string(),
+                    )
+                    .await;
+                    self.schedule_dispatch(app);
+                    return;
+                }
+                Err(err) => {
+                    self.finish_error(&app, &item.id, err.message().to_string()).await;
+                    self.schedule_dispatch(app);
+                    return;
+                }
+            }
+        } else if source == MediaSource::Soundcloud {
+            effective_mode = MediaMode::Audio;
+        }
+
+        let effective_source = detect_source(&target_url);
+        let policy = create_download_policy(effective_mode, Some(effective_source));
         let temp_dir = std::env::temp_dir()
             .join("savewave")
             .join(format!("queue-{}", item.id));
         let _ = tokio::fs::create_dir_all(&temp_dir).await;
 
-        let safe_title = sanitize_filename(&item.title, 90);
+        let safe_title = sanitize_filename(&display_title, 90);
         let ytdlp = resolve_binary("yt-dlp");
         let ffmpeg = resolve_binary("ffmpeg");
 
         let mut args: Vec<String> = Vec::new();
-        if let Some(cookie_file) = crate::auth::cookie_path_for(source) {
+        if let Some(cookie_file) = crate::auth::cookie_path_for(effective_source) {
             if cookie_file.exists() {
                 args.push("--cookies".into());
                 args.push(cookie_file.to_string_lossy().into_owned());
@@ -406,6 +499,8 @@ impl QueueManager {
         }
         args.push("--no-playlist".into());
         args.extend([
+            "--no-simulate".into(),
+            "--progress".into(),
             "--newline".into(),
             "--progress-template".into(),
             YTDLP_PROGRESS_TEMPLATE.into(),
@@ -431,16 +526,18 @@ impl QueueManager {
             "--ffmpeg-location".into(),
             ffmpeg.to_string_lossy().into_owned(),
             "--print".into(),
+            "before_dl:savewave-title:%(title)s".into(),
+            "--print".into(),
             "after_move:savewave-file:%(filepath)s".into(),
             "-o".into(),
             format!("{safe_title}-%(id)s.%(ext)s"),
         ]);
-        if is_stream_manifest_url(&item.url) {
+        if is_stream_manifest_url(&target_url) {
             args.push("--concurrent-fragments".into());
             args.push("4".into());
         }
-        args.extend(automatic_format_arguments(item.mode, Some(source)));
-        args.push(canonical_media_url(&item.url));
+        args.extend(automatic_format_arguments(effective_mode, Some(effective_source)));
+        args.push(target_url);
 
         let mut child = match new_command(&ytdlp)
             .args(&args)
@@ -506,6 +603,17 @@ impl QueueManager {
                             }
                         }
                     }
+                    if let Some(title_str) = line.strip_prefix("savewave-title:") {
+                        let nice = title_str.trim();
+                        if !nice.is_empty() && nice != "NA" {
+                            let mut guard = data_out.lock().await;
+                            if let Some(slot) = guard.items.iter_mut().find(|i| i.id == id_out) {
+                                slot.title = nice.chars().take(120).collect();
+                                slot.updated_at_ms = now_ms();
+                                let _ = app_out.emit("queue-updated", guard.clone());
+                            }
+                        }
+                    }
                     if let Some(path_str) = line.strip_prefix("savewave-file:") {
                         let name = Path::new(path_str.trim())
                             .file_name()
@@ -514,8 +622,7 @@ impl QueueManager {
                             .to_string();
                         let mut guard = data_out.lock().await;
                         if let Some(slot) = guard.items.iter_mut().find(|i| i.id == id_out) {
-                            slot.filename = Some(name.clone());
-                            slot.title = name;
+                            slot.filename = Some(name);
                             slot.updated_at_ms = now_ms();
                         }
                     }
@@ -564,6 +671,7 @@ impl QueueManager {
     }
 
     async fn run_aria2_item(self: Arc<Self>, app: AppHandle, item: QueueItem) {
+        self.aria2_idle_gen.fetch_add(1, Ordering::SeqCst);
         let gid = match item.aria2_gid.clone() {
             Some(existing) => match self.aria2.unpause(&existing).await {
                 Ok(()) => existing,
@@ -667,6 +775,7 @@ impl QueueManager {
         }
         self.controls.lock().await.remove(&item.id);
         self.schedule_dispatch(app);
+        self.schedule_aria2_idle_shutdown();
     }
 
     async fn finish_done(

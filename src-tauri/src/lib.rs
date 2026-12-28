@@ -268,6 +268,9 @@ pub fn run() {
                         if IDLE_TRIM_GEN.load(Ordering::SeqCst) != gen_id {
                             return;
                         }
+                        if let Some(st) = app_h.try_state::<AppState>() {
+                            st.queue.shutdown_aria2_if_idle().await;
+                        }
                         if let Some(win) = app_h.get_webview_window("main") {
                             webview_opt::suspend_for_idle(&win);
                         }
