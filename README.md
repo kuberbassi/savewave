@@ -29,6 +29,7 @@
 | Source | Media | Platform |
 | --- | --- | --- |
 | YouTube | Video, audio, and Shorts | Windows & Android |
+| Reddit | Videos & media (`reddit.com`, `redd.it`) | Windows & Android |
 | Instagram | Reels (login may be required) | Windows & Android |
 | SoundCloud | Audio | Windows & Android |
 | Threads | Videos & posts | Windows & Android |

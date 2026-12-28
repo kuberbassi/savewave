@@ -924,3 +924,91 @@ body:not(.native-client) #root > div > nav > div:nth-child(2) button.active-nav 
 .native-client .app-wordmark button{padding:0;border:0;background:transparent;color:#f3eee51a;font:700 clamp(5.2rem,15vw,13rem)/.85 var(--font-sans);letter-spacing:-.07em;white-space:nowrap;cursor:pointer;transition:color .2s}
 .native-client .app-wordmark button:hover,.native-client .app-wordmark button:focus-visible{color:#f3eee53b}
 @media(max-width:767px){.native-client .url-control{width:100%}.native-client .app-wordmark{height:55px}.native-client .app-wordmark button{font-size:clamp(4rem,16vw,7rem)}}
+
+/* Full-width responsive workspace + warm static noisy gradients (zero animation cost). */
+.sw-shell-inner {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+}
+
+.mobile-tabs.has-four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.native-client {
+  background-color: #141110;
+  background-image:
+    radial-gradient(62rem 36rem at 88% -6%, rgba(230, 84, 57, 0.22), transparent 62%),
+    radial-gradient(48rem 32rem at 8% 12%, rgba(214, 118, 62, 0.13), transparent 58%),
+    radial-gradient(54rem 34rem at 76% 104%, rgba(168, 52, 34, 0.14), transparent 60%),
+    linear-gradient(180deg, #171312 0%, #12100f 55%, #141110 100%);
+  background-attachment: scroll;
+}
+
+/* Ultra-fine static SVG film grain (no JS, no animated filters, zero idle GPU churn). */
+.native-client::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.048;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+.native-client #root > div > nav {
+  background: rgba(25, 20, 19, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(255, 240, 228, 0.1);
+}
+
+.native-client .app-hero {
+  max-width: none;
+}
+
+.native-client .app-hero > .sw-shell-inner {
+  max-width: 1440px;
+}
+
+.native-client main {
+  background: transparent;
+}
+
+.native-client main > div > div.paper-dark-texture {
+  background:
+    radial-gradient(40rem 22rem at 96% 0%, rgba(230, 84, 57, 0.09), transparent 65%),
+    rgba(27, 22, 20, 0.84);
+  border: 1px solid rgba(255, 240, 228, 0.12);
+  border-radius: 18px;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.34);
+}
+
+.native-client footer {
+  background: transparent;
+}
+
+.native-client .mobile-tabs {
+  background: rgba(25, 20, 19, 0.92);
+  border-bottom: 1px solid rgba(255, 240, 228, 0.1);
+}
+
+/* Keep Android WebView crisp and ultra-fast: lighter grain & no heavy blur on touch devices. */
+@media (max-width: 767px) and (pointer: coarse) {
+  .native-client::before {
+    display: none;
+  }
+
+  .native-client #root > div > nav {
+    background: #1b1615;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .native-client main > div > div.paper-dark-texture {
+    background: #1d1816;
+    box-shadow: none;
+  }
+}

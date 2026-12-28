@@ -558,6 +558,10 @@ const SavewaveApp = () => {
       setPlatformInfo({ name: 'TORRENT', icon: 'DIRECT', isQueueLink: true });
       return;
     }
+    if (/(?:^https?:\/\/)(?:[\w-]+\.)?(?:reddit\.com|redd\.it)(?:\/|$)/i.test(val.trim())) {
+      setPlatformInfo({ name: 'REDDIT', icon: 'DIRECT' });
+      return;
+    }
     const source = window.SavewaveCore.detectSource(val);
     if (source === 'spotify') {
       setPlatformInfo({ name: 'SPOTIFY MATCH', icon: 'SPOTIFY', isAudioOnly: true });
@@ -830,26 +834,27 @@ const SavewaveApp = () => {
       />
 
       {/* Top Navbar */}
-      <nav className="relative z-20 border-b border-black/20 px-4 sm:px-6 md:px-12 py-4 md:py-5 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-        <div className="flex items-center gap-3">
-          <img src="savewave-dark.png" className="w-9 h-9 squircle-logo" alt="Savewave logo" width="36" height="36" decoding="async" />
-          <span className="font-bold tracking-tighter text-lg sm:text-xl text-black">SAVEWAVE</span>
-        </div>
+      <nav className="relative z-20 border-b border-black/20 px-4 sm:px-6 lg:px-10 xl:px-12 py-4 md:py-5 w-full">
+        <div className="sw-shell-inner flex items-center justify-between gap-4 w-full">
+          <div className="flex items-center gap-3 shrink-0">
+            <img src="savewave-dark.png" className="w-9 h-9 squircle-logo" alt="Savewave logo" width="36" height="36" decoding="async" />
+            <span className="font-bold tracking-tighter text-lg sm:text-xl text-black">SAVEWAVE</span>
+          </div>
 
-        <div className="hidden md:flex items-center gap-8 font-mono text-xs uppercase tracking-widest text-black/80 font-semibold">
-          <button onClick={() => navigateToTab('downloader')} className={`nav-link-item ${activeTab === 'downloader' ? 'active-nav text-black' : ''}`}>Save</button>
-          {engineStatus.platform === 'desktop' && (
-            <button onClick={() => navigateToTab('queue')} className={`nav-link-item ${activeTab === 'queue' ? 'active-nav text-black' : ''}`}>
-              Downloads{activeQueueCount > 0 ? ` (${activeQueueCount})` : ''}
-            </button>
-          )}
-          <button onClick={() => navigateToTab('history')} className={`nav-link-item ${activeTab === 'history' ? 'active-nav text-black' : ''}`}>History</button>
-          <button onClick={() => navigateToTab('privacy')} className={`nav-link-item ${activeTab === 'privacy' ? 'active-nav text-black' : ''}`}>Settings</button>
+          <div className="hidden md:flex items-center gap-7 lg:gap-9 font-mono text-xs uppercase tracking-widest text-black/80 font-semibold">
+            <button onClick={() => navigateToTab('downloader')} className={`nav-link-item ${activeTab === 'downloader' ? 'active-nav text-black' : ''}`}>Save</button>
+            {engineStatus.platform === 'desktop' && (
+              <button onClick={() => navigateToTab('queue')} className={`nav-link-item ${activeTab === 'queue' ? 'active-nav text-black' : ''}`}>
+                Downloads{activeQueueCount > 0 ? ` (${activeQueueCount})` : ''}
+              </button>
+            )}
+            <button onClick={() => navigateToTab('history')} className={`nav-link-item ${activeTab === 'history' ? 'active-nav text-black' : ''}`}>History</button>
+            <button onClick={() => navigateToTab('privacy')} className={`nav-link-item ${activeTab === 'privacy' ? 'active-nav text-black' : ''}`}>Settings</button>
+          </div>
         </div>
-
       </nav>
 
-      <div className="mobile-tabs relative z-20 md:hidden" aria-label="Application sections">
+      <div className={`mobile-tabs relative z-20 md:hidden${engineStatus.platform === 'desktop' ? ' has-four' : ''}`} aria-label="Application sections">
         {(engineStatus.platform === 'desktop' ? ['downloader', 'queue', 'history', 'privacy'] : ['downloader', 'history', 'privacy']).map((tab) => (
           <button key={tab} type="button" onClick={() => navigateToTab(tab)} className={activeTab === tab ? 'is-active' : ''} aria-current={activeTab === tab ? 'page' : undefined}>
             {tab === 'downloader' ? 'Save' : tab === 'queue' ? `Downloads${activeQueueCount > 0 ? ` (${activeQueueCount})` : ''}` : tab === 'history' ? 'History' : 'Settings'}
@@ -858,24 +863,20 @@ const SavewaveApp = () => {
       </div>
 
       {/* HERO SECTION */}
-      {activeTab === 'downloader' && <div className="app-hero relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-9 md:pt-12 pb-10 md:pb-12 w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-
-        {/* Hero Left Content */}
-        <div className="lg:col-span-6 flex flex-col justify-center">
-          <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-black leading-tight mb-5 md:mb-6">
+      {activeTab === 'downloader' && <div className="app-hero relative z-10 w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-8 md:pt-11 pb-7 md:pb-9">
+        <div className="sw-shell-inner flex flex-col gap-3">
+          <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-black leading-tight">
             Keep the <em>good stuff.</em>
           </h1>
-          <p className="text-base sm:text-lg md:text-xl font-normal text-black/90 max-w-xl leading-relaxed mb-7 md:mb-8">
-            Paste a link. Preview it. Save it to your device.
+          <p className="text-base sm:text-lg md:text-xl font-normal text-black/90 max-w-2xl leading-relaxed">
+            Paste a link. Preview it. Save it straight to your device.
           </p>
-
         </div>
-
       </div>}
 
       {/* MAIN APP TABS / ACTUAL FUNCTIONAL TOOL */}
-      <main ref={mainContentRef} className="relative z-10 paper-dark-texture border-t border-white/10 pt-8 md:pt-12 pb-16 md:pb-24 px-3 sm:px-6 md:px-12 flex-1 scroll-mt-12">
-        <div key={`tab-${activeTab}`} className="max-w-5xl mx-auto tab-page-transition">
+      <main ref={mainContentRef} className="relative z-10 paper-dark-texture border-t border-white/10 pt-6 md:pt-8 pb-14 md:pb-20 px-4 sm:px-6 lg:px-10 xl:px-12 flex-1 scroll-mt-12 w-full">
+        <div key={`tab-${activeTab}`} className="sw-shell-inner w-full tab-page-transition">
 
           {/* ACTUAL WORKING DOWNLOADER SECTION */}
           {activeTab === 'downloader' && (
@@ -899,10 +900,10 @@ const SavewaveApp = () => {
               </div>
 
               {showSupported && (
-                <div className="mb-5 bg-[#0d0d0e] border border-white/10 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="mb-5 bg-[#0d0d0e] border border-white/10 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                   <div>
                     <div className="font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1">Videos &amp; Reels</div>
-                    <p className="text-zinc-300 leading-relaxed">YouTube (videos &amp; Shorts), Instagram Reels, and Threads posts.</p>
+                    <p className="text-zinc-300 leading-relaxed">YouTube (videos &amp; Shorts), Reddit, Instagram Reels, and Threads.</p>
                   </div>
                   <div>
                     <div className="font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1">Music &amp; Audio</div>
@@ -912,10 +913,15 @@ const SavewaveApp = () => {
                     <div className="font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1">Files &amp; Online Streams</div>
                     <p className="text-zinc-300 leading-relaxed">Direct video, audio, image, and file links — plus online stream links.</p>
                   </div>
-                  {engineStatus.platform === 'desktop' && (
+                  {engineStatus.platform === 'desktop' ? (
                     <div>
                       <div className="font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1">Torrents &amp; Batch Links</div>
                       <p className="text-zinc-300 leading-relaxed">Magnet &amp; .torrent links work right out of the box. Paste multiple links at once in Downloads.</p>
+                    </div>
+                  ) : (
+                    <div>
+                      <div className="font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1">Private &amp; Local</div>
+                      <p className="text-zinc-300 leading-relaxed">No account, no cloud uploads — everything saves straight to your phone.</p>
                     </div>
                   )}
                 </div>

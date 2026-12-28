@@ -683,6 +683,13 @@ const SavewaveApp = () => {
       });
       return;
     }
+    if (/(?:^https?:\/\/)(?:[\w-]+\.)?(?:reddit\.com|redd\.it)(?:\/|$)/i.test(val.trim())) {
+      setPlatformInfo({
+        name: 'REDDIT',
+        icon: 'DIRECT'
+      });
+      return;
+    }
     const source = window.SavewaveCore.detectSource(val);
     if (source === 'spotify') {
       setPlatformInfo({
@@ -1002,9 +1009,11 @@ const SavewaveApp = () => {
     secondaryAction: modalConfig.secondaryAction,
     onClose: closeModal
   }), /*#__PURE__*/React.createElement("nav", {
-    className: "relative z-20 border-b border-black/20 px-4 sm:px-6 md:px-12 py-4 md:py-5 grid grid-cols-[1fr_auto_1fr] items-center gap-3"
+    className: "relative z-20 border-b border-black/20 px-4 sm:px-6 lg:px-10 xl:px-12 py-4 md:py-5 w-full"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center gap-3"
+    className: "sw-shell-inner flex items-center justify-between gap-4 w-full"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center gap-3 shrink-0"
   }, /*#__PURE__*/React.createElement("img", {
     src: "savewave-dark.png",
     className: "w-9 h-9 squircle-logo",
@@ -1015,7 +1024,7 @@ const SavewaveApp = () => {
   }), /*#__PURE__*/React.createElement("span", {
     className: "font-bold tracking-tighter text-lg sm:text-xl text-black"
   }, "SAVEWAVE")), /*#__PURE__*/React.createElement("div", {
-    className: "hidden md:flex items-center gap-8 font-mono text-xs uppercase tracking-widest text-black/80 font-semibold"
+    className: "hidden md:flex items-center gap-7 lg:gap-9 font-mono text-xs uppercase tracking-widest text-black/80 font-semibold"
   }, /*#__PURE__*/React.createElement("button", {
     onClick: () => navigateToTab('downloader'),
     className: `nav-link-item ${activeTab === 'downloader' ? 'active-nav text-black' : ''}`
@@ -1028,8 +1037,8 @@ const SavewaveApp = () => {
   }, "History"), /*#__PURE__*/React.createElement("button", {
     onClick: () => navigateToTab('privacy'),
     className: `nav-link-item ${activeTab === 'privacy' ? 'active-nav text-black' : ''}`
-  }, "Settings"))), /*#__PURE__*/React.createElement("div", {
-    className: "mobile-tabs relative z-20 md:hidden",
+  }, "Settings")))), /*#__PURE__*/React.createElement("div", {
+    className: `mobile-tabs relative z-20 md:hidden${engineStatus.platform === 'desktop' ? ' has-four' : ''}`,
     "aria-label": "Application sections"
   }, (engineStatus.platform === 'desktop' ? ['downloader', 'queue', 'history', 'privacy'] : ['downloader', 'history', 'privacy']).map(tab => /*#__PURE__*/React.createElement("button", {
     key: tab,
@@ -1038,19 +1047,19 @@ const SavewaveApp = () => {
     className: activeTab === tab ? 'is-active' : '',
     "aria-current": activeTab === tab ? 'page' : undefined
   }, tab === 'downloader' ? 'Save' : tab === 'queue' ? `Downloads${activeQueueCount > 0 ? ` (${activeQueueCount})` : ''}` : tab === 'history' ? 'History' : 'Settings'))), activeTab === 'downloader' && /*#__PURE__*/React.createElement("div", {
-    className: "app-hero relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-9 md:pt-12 pb-10 md:pb-12 w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center"
+    className: "app-hero relative z-10 w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-8 md:pt-11 pb-7 md:pb-9"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "lg:col-span-6 flex flex-col justify-center"
+    className: "sw-shell-inner flex flex-col gap-3"
   }, /*#__PURE__*/React.createElement("h1", {
-    className: "text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-black leading-tight mb-5 md:mb-6"
+    className: "text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-black leading-tight"
   }, "Keep the ", /*#__PURE__*/React.createElement("em", null, "good stuff.")), /*#__PURE__*/React.createElement("p", {
-    className: "text-base sm:text-lg md:text-xl font-normal text-black/90 max-w-xl leading-relaxed mb-7 md:mb-8"
-  }, "Paste a link. Preview it. Save it to your device."))), /*#__PURE__*/React.createElement("main", {
+    className: "text-base sm:text-lg md:text-xl font-normal text-black/90 max-w-2xl leading-relaxed"
+  }, "Paste a link. Preview it. Save it straight to your device."))), /*#__PURE__*/React.createElement("main", {
     ref: mainContentRef,
-    className: "relative z-10 paper-dark-texture border-t border-white/10 pt-8 md:pt-12 pb-16 md:pb-24 px-3 sm:px-6 md:px-12 flex-1 scroll-mt-12"
+    className: "relative z-10 paper-dark-texture border-t border-white/10 pt-6 md:pt-8 pb-14 md:pb-20 px-4 sm:px-6 lg:px-10 xl:px-12 flex-1 scroll-mt-12 w-full"
   }, /*#__PURE__*/React.createElement("div", {
     key: `tab-${activeTab}`,
-    className: "max-w-5xl mx-auto tab-page-transition"
+    className: "sw-shell-inner w-full tab-page-transition"
   }, activeTab === 'downloader' && /*#__PURE__*/React.createElement(RigCard, null, /*#__PURE__*/React.createElement("div", {
     className: "flex justify-between items-center gap-3 mb-4"
   }, /*#__PURE__*/React.createElement("div", {
@@ -1064,12 +1073,12 @@ const SavewaveApp = () => {
   }, showSupported ? 'HIDE SUPPORTED' : 'WHAT WORKS?')), /*#__PURE__*/React.createElement("span", {
     className: "font-mono text-xs text-[#e03d27] font-bold"
   }, platformInfo ? platformInfo.name : '')), showSupported && /*#__PURE__*/React.createElement("div", {
-    className: "mb-5 bg-[#0d0d0e] border border-white/10 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"
+    className: "mb-5 bg-[#0d0d0e] border border-white/10 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1"
   }, "Videos & Reels"), /*#__PURE__*/React.createElement("p", {
     className: "text-zinc-300 leading-relaxed"
-  }, "YouTube (videos & Shorts), Instagram Reels, and Threads posts.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+  }, "YouTube (videos & Shorts), Reddit, Instagram Reels, and Threads.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1"
   }, "Music & Audio"), /*#__PURE__*/React.createElement("p", {
     className: "text-zinc-300 leading-relaxed"
@@ -1077,11 +1086,15 @@ const SavewaveApp = () => {
     className: "font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1"
   }, "Files & Online Streams"), /*#__PURE__*/React.createElement("p", {
     className: "text-zinc-300 leading-relaxed"
-  }, "Direct video, audio, image, and file links — plus online stream links.")), engineStatus.platform === 'desktop' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+  }, "Direct video, audio, image, and file links — plus online stream links.")), engineStatus.platform === 'desktop' ? /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1"
   }, "Torrents & Batch Links"), /*#__PURE__*/React.createElement("p", {
     className: "text-zinc-300 leading-relaxed"
-  }, "Magnet & .torrent links work right out of the box. Paste multiple links at once in Downloads."))), /*#__PURE__*/React.createElement("div", {
+  }, "Magnet & .torrent links work right out of the box. Paste multiple links at once in Downloads.")) : /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1"
+  }, "Private & Local"), /*#__PURE__*/React.createElement("p", {
+    className: "text-zinc-300 leading-relaxed"
+  }, "No account, no cloud uploads — everything saves straight to your phone."))), /*#__PURE__*/React.createElement("div", {
     className: `helper-status helper-${engineStatus.state}`,
     role: "status",
     "aria-live": "polite"
