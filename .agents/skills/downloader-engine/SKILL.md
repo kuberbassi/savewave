@@ -9,7 +9,8 @@ description: Architecture and engineering rules for Savewave's hybrid 3-engine d
 Never replace existing battle-tested engines with ad-hoc scrapers or raw HTTP chunkers:
 - **Direct static files (`.mp4`, `.mp3`, `.zip`, images, etc.)**: route to `crates/savewave-core/src/direct.rs` (6-connection merge-free HTTP Range streaming with positional writes `seek_write`/`write_all_at`, 128 KiB coalescing, `.savewave.part` + `.savewave.meta` resume, `Content-Disposition`/RFC 5987, `ETag` checks, and SSRF redirect validation).
 - **Media sites & adaptive streams (`.m3u8`, `.mpd`, YouTube, Reels, SoundCloud, Threads, Spotify Smart Match)**: route to bundled `yt-dlp` + `ffmpeg` (`src-tauri/src/sidecar.rs`). Use `--concurrent-fragments 4` for HLS/DASH manifests.
-- **BitTorrent / `magnet:` / `.torrent` links**: route to the optional lazy-started `aria2c` JSON-RPC sidecar (`src-tauri/src/aria2.rs`). Keep `aria2c` lazy (zero idle RAM/CPU when unused).
+- **BitTorrent / `magnet:` / `.torrent` links**: route to the bundled, lazy-started `aria2c 1.37.0` JSON-RPC sidecar (`src-tauri/src/aria2.rs`, Windows-only; SHA-256 verified by `scripts/prepare-sidecars.js`). Keep `aria2c` lazy (zero idle RAM/CPU when unused).
+- **Shared cookie authentication**: `src-tauri/src/auth.rs` owns all optional on-device WebView login flows (`Instagram`, `X/Twitter`, `Facebook`) and Netscape cookie file sanitization/cleanup. Never duplicate login flows per site in `commands.rs`.
 
 ## 2. Structured Progress Parsing
 - Always pass `YTDLP_PROGRESS_TEMPLATE` (`--newline --progress-template "download:savewave-progress:..."`) to `yt-dlp` and parse with `parse_ytdlp_progress_line`.

@@ -1,12 +1,12 @@
 use crate::aria2::Aria2Manager;
 use crate::sidecar::{
-    check_free_disk_space, format_eta, format_speed, instagram_cookie_path, kill_child_tree,
+    check_free_disk_space, format_eta, format_speed, kill_child_tree,
     new_command, parse_ytdlp_progress_line, resolve_binary, YTDLP_PROGRESS_TEMPLATE,
 };
 use savewave_core::direct::{download_direct_to_dir, DirectDownloadConfig};
 use savewave_core::errors::{classify_error_text, ErrorCode};
 use savewave_core::filename::sanitize_filename;
-use savewave_core::models::{MediaMode, MediaSource};
+use savewave_core::models::MediaMode;
 use savewave_core::quality::{automatic_format_arguments, create_download_policy};
 use savewave_core::queue::{
     classify_queue_engine, derive_queue_title, load_queue, parse_batch_urls, save_queue_atomic,
@@ -398,8 +398,7 @@ impl QueueManager {
         let ffmpeg = resolve_binary("ffmpeg");
 
         let mut args: Vec<String> = Vec::new();
-        if source == MediaSource::Instagram {
-            let cookie_file = instagram_cookie_path();
+        if let Some(cookie_file) = crate::auth::cookie_path_for(source) {
             if cookie_file.exists() {
                 args.push("--cookies".into());
                 args.push(cookie_file.to_string_lossy().into_owned());

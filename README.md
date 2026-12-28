@@ -30,7 +30,9 @@
 | --- | --- | --- |
 | YouTube | Video, audio, and Shorts | Windows & Android |
 | Reddit | Videos & media (`reddit.com`, `redd.it`) | Windows & Android |
-| Instagram | Reels (login may be required) | Windows & Android |
+| Instagram | Reels (optional local login if required) | Windows & Android |
+| X / Twitter | Public & login-gated videos (optional local login) | Windows & Android |
+| Facebook | Public & login-gated videos/Reels (optional local login) | Windows & Android |
 | SoundCloud | Audio | Windows & Android |
 | Threads | Videos & posts | Windows & Android |
 | Spotify | Smart track matching to available audio | Windows & Android |
@@ -55,6 +57,8 @@ The Rust unit tests include transliterated artist matching, rejecting a slowed v
 ### Automatic quality
 
 For supported yt-dlp sources, audio mode uses `bestaudio/best` and extracts the best available audio format. Video mode generally requests `bestvideo+bestaudio/best`: separate best video and audio streams when available, falling back to a combined format. Windows asks yt-dlp to merge into MP4 or MKV; Android requests MP4. Instagram Reels use the combined `best` format. Actual quality, format and availability depend on the source and extraction tools. Direct media links are downloaded as files rather than going through this selection.
+
+*(Note: While Savewave replaces everyday media, playlist, Spotify, direct-file, and magnet downloads, it is not designed to replace JDownloader 2 for specialized file-hoster lockers like Rapidgator/Mega/Nitroflare, DLC/CCF containers, auto-CAPTCHA solving, or auto-extracting split `.rar` archives.)*
 
 ### Architecture
 

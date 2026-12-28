@@ -137,7 +137,6 @@ pub fn is_supported_instagram_reel_url(value: &str) -> bool {
 pub fn is_unavailable_source(source: MediaSource, url: Option<&str>) -> bool {
     match source {
         MediaSource::Instagram => !url.map(is_supported_instagram_reel_url).unwrap_or(false),
-        MediaSource::Facebook | MediaSource::Twitter => true,
         _ => false,
     }
 }
@@ -201,8 +200,8 @@ mod tests {
         assert_eq!(detect_source("https://www.instagram.com/reel/Cx1234567/"), MediaSource::Instagram);
         assert!(!is_unavailable_source(MediaSource::Instagram, Some("https://www.instagram.com/reel/Cx1234567/")));
         assert!(is_unavailable_source(MediaSource::Instagram, Some("https://www.instagram.com/p/Cx1234567/")));
-        assert!(is_unavailable_source(MediaSource::Facebook, Some("https://facebook.com/watch?v=1")));
-        assert!(is_unavailable_source(MediaSource::Twitter, Some("https://x.com/user/status/1")));
+        assert!(!is_unavailable_source(MediaSource::Facebook, Some("https://facebook.com/watch?v=1")));
+        assert!(!is_unavailable_source(MediaSource::Twitter, Some("https://x.com/user/status/1")));
         assert_eq!(detect_source("https://cdn.example.com/clip.mp4"), MediaSource::Direct);
     }
 

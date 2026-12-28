@@ -1,4 +1,5 @@
 mod aria2;
+mod auth;
 mod commands;
 mod queue_runtime;
 mod settings;
@@ -297,6 +298,7 @@ pub fn run() {
             commands::open_external,
             commands::open_downloads_folder,
             commands::authenticate_instagram,
+            commands::authenticate_site,
             commands::install_windows_update,
             commands::queue_list,
             commands::queue_add_batch,

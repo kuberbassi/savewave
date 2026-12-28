@@ -1,0 +1,204 @@
+use savewave_core::models::MediaSource;
+use std::path::PathBuf;
+use std::time::Duration;
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+
+#[derive(Debug, Clone, Copy)]
+pub struct SiteAuthSpec {
+    pub window_label: &'static str,
+    pub window_title: &'static str,
+    pub login_url: &'static str,
+    pub origin_url: &'static str,
+    pub default_domain: &'static str,
+    pub cookie_filename: &'static str,
+    pub required_cookies: &'static [&'static str],
+}
+
+pub fn spec_for(source: MediaSource) -> Option<SiteAuthSpec> {
+    match source {
+        MediaSource::Instagram => Some(SiteAuthSpec {
+            window_label: "instagram-auth",
+            window_title: "Log in to Instagram | Savewave",
+            login_url: "https://www.instagram.com/accounts/login/",
+            origin_url: "https://www.instagram.com/",
+            default_domain: "instagram.com",
+            cookie_filename: "instagram-session.txt",
+            required_cookies: &["sessionid"],
+        }),
+        MediaSource::Twitter => Some(SiteAuthSpec {
+            window_label: "twitter-auth",
+            window_title: "Log in to X | Savewave",
+            login_url: "https://x.com/i/flow/login",
+            origin_url: "https://x.com/",
+            default_domain: "x.com",
+            cookie_filename: "x-session.txt",
+            required_cookies: &["auth_token"],
+        }),
+        MediaSource::Facebook => Some(SiteAuthSpec {
+            window_label: "facebook-auth",
+            window_title: "Log in to Facebook | Savewave",
+            login_url: "https://www.facebook.com/login/",
+            origin_url: "https://www.facebook.com/",
+            default_domain: "facebook.com",
+            cookie_filename: "facebook-session.txt",
+            required_cookies: &["c_user", "xs"],
+        }),
+        _ => None,
+    }
+}
+
+pub fn parse_site_source(raw: &str) -> Option<MediaSource> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "instagram" | "ig" => Some(MediaSource::Instagram),
+        "twitter" | "x" => Some(MediaSource::Twitter),
+        "facebook" | "fb" => Some(MediaSource::Facebook),
+        _ => None,
+    }
+}
+
+pub fn cookie_path_for(source: MediaSource) -> Option<PathBuf> {
+    let spec = spec_for(source)?;
+    Some(
+        dirs::data_local_dir()
+            .unwrap_or_else(std::env::temp_dir)
+            .join("Savewave")
+            .join(spec.cookie_filename),
+    )
+}
+
+pub fn clear_site_cookies(source: MediaSource) {
+    if let Some(path) = cookie_path_for(source) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+fn sanitize_cookie_field(v: &str) -> String {
+    v.chars()
+        .filter(|c| !matches!(c, '\t' | '\r' | '\n'))
+        .collect()
+}
+
+pub fn format_netscape_cookie_line(
+    raw_domain: &str,
+    raw_path: &str,
+    secure: bool,
+    expires: u64,
+    name: &str,
+    value: &str,
+) -> String {
+    let cleaned_domain = sanitize_cookie_field(raw_domain);
+    let domain = if cleaned_domain.starts_with('.') {
+        cleaned_domain
+    } else {
+        format!(".{cleaned_domain}")
+    };
+    let flag = if domain.starts_with('.') { "TRUE" } else { "FALSE" };
+    let path = sanitize_cookie_field(raw_path);
+    let sec = if secure { "TRUE" } else { "FALSE" };
+    format!(
+        "{domain}\t{flag}\t{path}\t{sec}\t{expires}\t{}\t{}",
+        sanitize_cookie_field(name),
+        sanitize_cookie_field(value)
+    )
+}
+
+pub async fn authenticate_site_cookies(app: AppHandle, source: MediaSource) -> Result<bool, String> {
+    let spec = spec_for(source).ok_or_else(|| "This site does not support login.".to_string())?;
+    let login_url: url::Url = spec
+        .login_url
+        .parse()
+        .map_err(|e: url::ParseError| e.to_string())?;
+    let origin_url: url::Url = spec
+        .origin_url
+        .parse()
+        .map_err(|e: url::ParseError| e.to_string())?;
+
+    if let Some(existing) = app.get_webview_window(spec.window_label) {
+        let _ = existing.close();
+    }
+
+    let window = WebviewWindowBuilder::new(&app, spec.window_label, WebviewUrl::External(login_url))
+        .title(spec.window_title)
+        .inner_size(480.0, 720.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    for _ in 0..375 {
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        if app.get_webview_window(spec.window_label).is_none() {
+            return Ok(false);
+        }
+        if let Ok(cookies) = window.cookies_for_url(origin_url.clone()) {
+            let has_all_required = spec.required_cookies.iter().all(|req_name| {
+                cookies
+                    .iter()
+                    .any(|c| c.name() == *req_name && !c.value().is_empty())
+            });
+            if has_all_required {
+                let mut lines = vec![
+                    "# Netscape HTTP Cookie File".to_string(),
+                    "# Generated by Savewave. Do not edit.".to_string(),
+                    String::new(),
+                ];
+                let fallback_exp = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs() + 86400 * 365)
+                    .unwrap_or(2_000_000_000);
+
+                for c in &cookies {
+                    lines.push(format_netscape_cookie_line(
+                        c.domain().unwrap_or(spec.default_domain),
+                        c.path().unwrap_or("/"),
+                        c.secure().unwrap_or(true),
+                        fallback_exp,
+                        c.name(),
+                        c.value(),
+                    ));
+                }
+
+                let cookie_file =
+                    cookie_path_for(source).ok_or_else(|| "Cookie path unavailable.".to_string())?;
+                if let Some(parent) = cookie_file.parent() {
+                    let _ = tokio::fs::create_dir_all(parent).await;
+                }
+                tokio::fs::write(&cookie_file, format!("{}\n", lines.join("\n")))
+                    .await
+                    .map_err(|e| e.to_string())?;
+                let _ = window.close();
+                return Ok(true);
+            }
+        }
+    }
+
+    let _ = window.close();
+    Ok(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_specs_and_parses_aliases() {
+        assert_eq!(parse_site_source("instagram"), Some(MediaSource::Instagram));
+        assert_eq!(parse_site_source("x"), Some(MediaSource::Twitter));
+        assert_eq!(parse_site_source("twitter"), Some(MediaSource::Twitter));
+        assert_eq!(parse_site_source("fb"), Some(MediaSource::Facebook));
+        assert_eq!(parse_site_source("youtube"), None);
+        assert!(spec_for(MediaSource::Twitter).unwrap().required_cookies.contains(&"auth_token"));
+        assert!(spec_for(MediaSource::Facebook).unwrap().required_cookies.contains(&"c_user"));
+    }
+
+    #[test]
+    fn sanitizes_crlf_and_tabs_from_netscape_cookie_lines() {
+        let line = format_netscape_cookie_line(
+            "x.com\r\n",
+            "/\tbad",
+            true,
+            1_900_000_000,
+            "auth\ttoken",
+            "val\r\nue",
+        );
+        assert_eq!(line, ".x.com\tTRUE\t/bad\tTRUE\t1900000000\tauthtoken\tvalue");
+    }
+}

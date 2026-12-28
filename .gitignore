@@ -48,6 +48,8 @@ assets/binaries/yt-dlp-*
 assets/binaries/ffmpeg-*
 src-tauri/binaries/yt-dlp-*
 src-tauri/binaries/ffmpeg-*
+assets/binaries/aria2c-*
+src-tauri/binaries/aria2c-*
 src-tauri/gen/
 src-tauri/target/
 target/

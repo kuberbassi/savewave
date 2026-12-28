@@ -98,6 +98,9 @@ export class TauriMediaEngine implements MediaEngine {
   async authenticateInstagram(): Promise<boolean> {
     return Boolean(await invokeTauri('authenticate_instagram'));
   }
+  async authenticateSite(site: string): Promise<boolean> {
+    return Boolean(await invokeTauri('authenticate_site', { site }));
+  }
   async openDownloadsFolder(): Promise<void> {
     await invokeTauri('open_downloads_folder');
   }

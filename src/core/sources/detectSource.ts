@@ -50,5 +50,5 @@ export function isSupportedInstagramReelUrl(value: string): boolean {
 
 export function isUnavailableSource(source: MediaSource, url?: string): boolean {
   if (source === 'instagram') return !url || !isSupportedInstagramReelUrl(url);
-  return source === 'facebook' || source === 'twitter';
+  return false;
 }

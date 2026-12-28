@@ -574,9 +574,12 @@ const SavewaveApp = () => {
     } else if (source === 'instagram' && window.SavewaveCore.isSupportedInstagramReelUrl(val)) {
       setPlatformInfo({ name: 'INSTAGRAM REEL', icon: 'INSTAGRAM' });
       setMode('video');
-    } else if (source === 'instagram' || source === 'facebook' || source === 'twitter') {
-      const labels = { instagram: 'INSTAGRAM POST', facebook: 'FACEBOOK', twitter: 'X / TWITTER' };
-      setPlatformInfo({ name: `${labels[source]} UNAVAILABLE`, icon: source.toUpperCase(), isUnavailable: true });
+    } else if (source === 'instagram') {
+      setPlatformInfo({ name: 'INSTAGRAM POST UNAVAILABLE', icon: 'INSTAGRAM', isUnavailable: true });
+    } else if (source === 'facebook') {
+      setPlatformInfo({ name: 'FACEBOOK', icon: 'FACEBOOK' });
+    } else if (source === 'twitter') {
+      setPlatformInfo({ name: 'X / TWITTER', icon: 'TWITTER' });
     } else if (source === 'threads') {
       setPlatformInfo({ name: 'THREADS', icon: 'THREADS', isOriginalPost: true });
       setMode('video');
@@ -585,6 +588,36 @@ const SavewaveApp = () => {
     } else {
       setPlatformInfo({ name: 'OTHER SOURCE', icon: 'DIRECT' });
     }
+  };
+
+  const promptSiteLogin = (siteSource, retryFn) => {
+    const labelMap = { instagram: 'Instagram', twitter: 'X / Twitter', facebook: 'Facebook' };
+    const siteName = labelMap[siteSource] || 'This site';
+    setModalConfig({
+      isOpen: true,
+      title: `${siteName.toUpperCase()} LOGIN REQUIRED`,
+      message: `${siteName} blocked anonymous access to this link. Log in once to proceed; your session stays securely on your device.`,
+      primaryAction: {
+        label: `LOG IN TO ${siteName.toUpperCase()}`,
+        onClick: async () => {
+          closeModal();
+          try {
+            const authFn = engineRef.current?.authenticateSite
+              ? () => engineRef.current.authenticateSite(siteSource)
+              : () => engineRef.current.authenticateInstagram();
+            const authed = await authFn();
+            if (authed) {
+              setTimeout(() => retryFn(), 300);
+            } else {
+              showAlert(`${siteName} login was cancelled.`, 'LOGIN CANCELLED');
+            }
+          } catch {
+            showAlert(`Failed to complete ${siteName} login.`, 'LOGIN FAILED');
+          }
+        }
+      },
+      secondaryAction: { label: 'CANCEL', onClick: closeModal }
+    });
   };
 
   const handleModeChange = (nextMode) => {
@@ -676,30 +709,13 @@ const SavewaveApp = () => {
     } catch (err) {
       if (controller.signal.aborted && resolveRequestRef.current !== controller) return;
       const normalized = window.SavewaveCore.normalizeError(err);
-      if (normalized.code === 'AUTH_REQUIRED' && engineRef.current?.authenticateInstagram) {
-        setModalConfig({
-          isOpen: true,
-          title: 'INSTAGRAM LOGIN REQUIRED',
-          message: 'Instagram blocked anonymous access to this Reel. Log in once to proceed; your session stays securely on your device.',
-          primaryAction: {
-            label: 'LOG IN TO INSTAGRAM',
-            onClick: async () => {
-              closeModal();
-              try {
-                const authed = await engineRef.current.authenticateInstagram();
-                if (authed) {
-                  // Retry resolving smoothly
-                  setTimeout(() => handleResolve(), 300);
-                } else {
-                  showAlert('Instagram login was cancelled.', 'LOGIN CANCELLED');
-                }
-              } catch {
-                showAlert('Failed to complete Instagram login.', 'LOGIN FAILED');
-              }
-            }
-          },
-          secondaryAction: { label: 'CANCEL', onClick: closeModal }
-        });
+      const detectedSite = window.SavewaveCore.detectSource(requestedUrl);
+      if (
+        normalized.code === 'AUTH_REQUIRED'
+        && ['instagram', 'twitter', 'facebook'].includes(detectedSite)
+        && (engineRef.current?.authenticateSite || engineRef.current?.authenticateInstagram)
+      ) {
+        promptSiteLogin(detectedSite, () => handleResolve());
         return;
       }
       const message = controller.signal.aborted || (err && err.name === 'AbortError')
@@ -774,29 +790,13 @@ const SavewaveApp = () => {
       });
     } catch (error) {
       const normalized = window.SavewaveCore.normalizeError(error);
-      if (normalized.code === 'AUTH_REQUIRED' && engineRef.current?.authenticateInstagram) {
-        setModalConfig({
-          isOpen: true,
-          title: 'INSTAGRAM LOGIN REQUIRED',
-          message: 'Instagram blocked anonymous access to this Reel. Log in once to proceed; your session stays securely on your device.',
-          primaryAction: {
-            label: 'LOG IN TO INSTAGRAM',
-            onClick: async () => {
-              closeModal();
-              try {
-                const authed = await engineRef.current.authenticateInstagram();
-                if (authed) {
-                  setTimeout(() => startNativeDownload(), 300);
-                } else {
-                  showAlert('Instagram login was cancelled.', 'LOGIN CANCELLED');
-                }
-              } catch {
-                showAlert('Failed to complete Instagram login.', 'LOGIN FAILED');
-              }
-            }
-          },
-          secondaryAction: { label: 'CANCEL', onClick: closeModal }
-        });
+      const detectedSite = mediaInfo?.platform || window.SavewaveCore.detectSource(resolvedInput.url);
+      if (
+        normalized.code === 'AUTH_REQUIRED'
+        && ['instagram', 'twitter', 'facebook'].includes(detectedSite)
+        && (engineRef.current?.authenticateSite || engineRef.current?.authenticateInstagram)
+      ) {
+        promptSiteLogin(detectedSite, () => startNativeDownload());
         return;
       }
       const message = error.name === 'AbortError'
@@ -903,7 +903,7 @@ const SavewaveApp = () => {
                 <div className="mb-5 bg-[#0d0d0e] border border-white/10 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                   <div>
                     <div className="font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1">Videos &amp; Reels</div>
-                    <p className="text-zinc-300 leading-relaxed">YouTube (videos &amp; Shorts), Reddit, Instagram Reels, and Threads.</p>
+                    <p className="text-zinc-300 leading-relaxed">YouTube (videos &amp; Shorts), Reddit, Instagram Reels, X/Twitter, Facebook, and Threads. Some posts may ask you to sign in once on your device.</p>
                   </div>
                   <div>
                     <div className="font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1">Music &amp; Audio</div>

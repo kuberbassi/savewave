@@ -397,10 +397,12 @@ pub(crate) fn new_command(program: &Path) -> Command {
 }
 
 pub fn instagram_cookie_path() -> PathBuf {
-    dirs::data_local_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("Savewave")
-        .join("instagram-session.txt")
+    crate::auth::cookie_path_for(MediaSource::Instagram).unwrap_or_else(|| {
+        dirs::data_local_dir()
+            .unwrap_or_else(std::env::temp_dir)
+            .join("Savewave")
+            .join("instagram-session.txt")
+    })
 }
 
 pub async fn check_engine_status() -> EngineStatus {
@@ -540,8 +542,7 @@ pub async fn resolve_media_with_sidecar(
         .arg("2")
         .arg("--force-ipv4");
 
-    if source == MediaSource::Instagram {
-        let cookie_file = instagram_cookie_path();
+    if let Some(cookie_file) = crate::auth::cookie_path_for(source) {
         if cookie_file.exists() {
             cmd.arg("--cookies").arg(cookie_file);
         }
@@ -556,13 +557,11 @@ pub async fn resolve_media_with_sidecar(
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let code = classify_error_text(&stderr);
-        if source == MediaSource::Instagram
-            && matches!(
-                code,
-                ErrorCode::AuthRequired | ErrorCode::SourceForbidden | ErrorCode::SourceRejected
-            )
-        {
-            let _ = std::fs::remove_file(instagram_cookie_path());
+        if matches!(
+            code,
+            ErrorCode::AuthRequired | ErrorCode::SourceForbidden | ErrorCode::SourceRejected
+        ) {
+            crate::auth::clear_site_cookies(source);
         }
         return Err(SavewaveError::from_code(code));
     }
@@ -735,8 +734,7 @@ pub async fn start_download_job(
     let ffmpeg = resolve_binary("ffmpeg");
 
     let mut args: Vec<String> = Vec::new();
-    if source == MediaSource::Instagram {
-        let cookie_file = instagram_cookie_path();
+    if let Some(cookie_file) = crate::auth::cookie_path_for(source) {
         if cookie_file.exists() {
             args.push("--cookies".into());
             args.push(cookie_file.to_string_lossy().into_owned());
@@ -914,15 +912,13 @@ pub async fn start_download_job(
                     job.progress.percent = Some(100.0);
                 } else {
                     let code = classify_error_text(&stderr_buf);
-                    if url_source == MediaSource::Instagram
-                        && matches!(
-                            code,
-                            ErrorCode::AuthRequired
-                                | ErrorCode::SourceForbidden
-                                | ErrorCode::SourceRejected
-                        )
-                    {
-                        let _ = std::fs::remove_file(instagram_cookie_path());
+                    if matches!(
+                        code,
+                        ErrorCode::AuthRequired
+                            | ErrorCode::SourceForbidden
+                            | ErrorCode::SourceRejected
+                    ) {
+                        crate::auth::clear_site_cookies(url_source);
                     }
                     job.progress.state = DownloadState::Error;
                     job.progress.error_code = Some(code.as_str().to_string());

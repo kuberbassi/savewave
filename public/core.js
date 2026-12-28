@@ -920,7 +920,7 @@ var SavewaveCore = (() => {
   }
   function isUnavailableSource(source, url) {
     if (source === "instagram") return !url || !isSupportedInstagramReelUrl(url);
-    return source === "facebook" || source === "twitter";
+    return false;
   }
 
   // src/core/platform/capabilities.ts
@@ -931,9 +931,9 @@ var SavewaveCore = (() => {
     return { platform, sources: {
       youtube: native ? full : none,
       instagram: native ? { video: true, audio: true } : none,
-      facebook: none,
+      facebook: native ? full : none,
       threads: native ? { media: true } : none,
-      twitter: none,
+      twitter: native ? full : none,
       soundcloud: native ? { audio: true } : none,
       spotify: native ? { audio: true, smartMatch: true } : none,
       direct: { video: true, audio: true, media: true },
@@ -1011,6 +1011,9 @@ var SavewaveCore = (() => {
     }
     async authenticateInstagram() {
       return Boolean(await invokeTauri("authenticate_instagram"));
+    }
+    async authenticateSite(site) {
+      return Boolean(await invokeTauri("authenticate_site", { site }));
     }
     async openDownloadsFolder() {
       await invokeTauri("open_downloads_folder");

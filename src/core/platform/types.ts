@@ -10,4 +10,5 @@ export interface MediaEngine {
   cancelDownload(jobId: string): Promise<void>;
   getDownloadProgress(jobId: string): Promise<DownloadProgress>;
   authenticateInstagram?(): Promise<boolean>;
+  authenticateSite?(site: string): Promise<boolean>;
 }

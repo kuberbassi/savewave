@@ -147,7 +147,7 @@ const LandingPage = () => {
     className: "sw-title sw-enter"
   }, "Keep the", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "good stuff.")), /*#__PURE__*/React.createElement("p", {
     className: "sw-intro sw-enter"
-  }, "A Rust-powered media saving app for Windows and Android. Preview a link, then save video or audio to your device."), /*#__PURE__*/React.createElement("div", {
+  }, "Fast, private media & file saving for Windows and Android. Videos, music, direct files, pause/resume Downloads, and built-in torrents on Windows."), /*#__PURE__*/React.createElement("div", {
     className: "sw-actions sw-enter"
   }, /*#__PURE__*/React.createElement("a", {
     className: "sw-primary",
@@ -235,7 +235,7 @@ const LandingPage = () => {
     className: "sw-section-head sw-reveal"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", null, "Made to work", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("em", null, "together."))), /*#__PURE__*/React.createElement("p", null, "Two apps, one shared Rust core. Built for your device, with the details handled locally.")), /*#__PURE__*/React.createElement("div", {
     className: "sw-steps"
-  }, [['01', 'A smarter match.', 'Spotify track metadata is compared with YouTube Music results. If two recordings are plausible, you choose.', 'link-simple'], ['02', 'Quality, handled.', 'yt-dlp selects an available audio or video format, with a fallback when separate streams are unavailable.', 'play-circle'], ['03', 'Built for both.', 'Windows uses Tauri and React. Android uses Kotlin and Compose. Both share Rust matching and source logic.', 'download-simple']].map(([n, t, d, icon]) => /*#__PURE__*/React.createElement("article", {
+  }, [['01', 'A smarter match.', 'Spotify track metadata is matched against YouTube Music with trap rejection and cross-script support.', 'link-simple'], ['02', 'Faster & safer.', 'Multi-part direct downloads write straight to disk with pause and resume — plus built-in aria2c for magnet links on Windows.', 'play-circle'], ['03', 'Built for both.', 'Windows uses Tauri and React with a persistent Downloads queue. Android stays lean with Kotlin, Compose, and shared Rust matching.', 'download-simple']].map(([n, t, d, icon]) => /*#__PURE__*/React.createElement("article", {
     className: "sw-step sw-reveal",
     key: n
   }, /*#__PURE__*/React.createElement("div", {

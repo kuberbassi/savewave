@@ -171,7 +171,15 @@ impl PlatformCapabilities {
                 smart_match: None,
             },
         );
-        sources.insert(MediaSource::Facebook, SourceCapability::default());
+        sources.insert(
+            MediaSource::Facebook,
+            SourceCapability {
+                video: Some(true),
+                audio: Some(true),
+                media: Some(true),
+                smart_match: None,
+            },
+        );
         sources.insert(
             MediaSource::Threads,
             SourceCapability {
@@ -181,7 +189,15 @@ impl PlatformCapabilities {
                 smart_match: None,
             },
         );
-        sources.insert(MediaSource::Twitter, SourceCapability::default());
+        sources.insert(
+            MediaSource::Twitter,
+            SourceCapability {
+                video: Some(true),
+                audio: Some(true),
+                media: Some(true),
+                smart_match: None,
+            },
+        );
         sources.insert(
             MediaSource::Soundcloud,
             SourceCapability {
