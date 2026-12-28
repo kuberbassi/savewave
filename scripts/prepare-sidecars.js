@@ -1,6 +1,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 
 const triples = {
@@ -44,3 +45,65 @@ for (const [name, source] of [['yt-dlp', ytDlp], ['ffmpeg', ffmpeg]]) {
   }
   console.log(`Prepared ${filename}`);
 }
+
+// Bundle verified aria2c on Windows x64 so magnet/torrent links work out of the box.
+const ARIA2_VERSION = '1.37.0';
+const ARIA2_WIN_X64_URL = `https://github.com/aria2/aria2/releases/download/release-${ARIA2_VERSION}/aria2-${ARIA2_VERSION}-win-64bit-build1.zip`;
+const ARIA2_WIN_X64_ZIP_SHA256 = '67d015301eef0b612191212d564c5bb0a14b5b9c4796b76454276a4d28d9b288';
+const ARIA2_WIN_X64_EXE_SHA256 = 'be2099c214f63a3cb4954b09a0becd6e2e34660b886d4c898d260febfe9d70c2';
+
+function sha256File(filePath) {
+  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+function ensureAria2WindowsX64() {
+  if (process.platform !== 'win32' || process.arch !== 'x64') return;
+  const filename = `aria2c-${target}${extension}`;
+  const destination = path.join(directory, filename);
+  const tauriDest = path.join(tauriBinDir, filename);
+
+  if (fs.existsSync(tauriDest) && sha256File(tauriDest) === ARIA2_WIN_X64_EXE_SHA256) {
+    if (!fs.existsSync(destination) || sha256File(destination) !== ARIA2_WIN_X64_EXE_SHA256) {
+      fs.copyFileSync(tauriDest, destination);
+    }
+    console.log(`Verified cached ${filename} (${ARIA2_VERSION})`);
+    return;
+  }
+
+  const tmpZip = path.join(directory, `aria2-${ARIA2_VERSION}.zip`);
+  const tmpDir = path.join(directory, `aria2-${ARIA2_VERSION}-extract`);
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+
+  const psScript = [
+    "$ErrorActionPreference = 'Stop'",
+    `Invoke-WebRequest -Uri '${ARIA2_WIN_X64_URL}' -OutFile '${tmpZip.replace(/'/g, "''")}' -UseBasicParsing`,
+    `Expand-Archive -Path '${tmpZip.replace(/'/g, "''")}' -DestinationPath '${tmpDir.replace(/'/g, "''")}' -Force`,
+  ].join('; ');
+  const dl = spawnSync('powershell', ['-NoProfile', '-Command', psScript], { encoding: 'utf8' });
+  if (dl.status !== 0) {
+    throw new Error(`Could not download aria2 ${ARIA2_VERSION}: ${(dl.stderr || dl.stdout || '').trim()}`);
+  }
+  const actualZipHash = sha256File(tmpZip);
+  if (actualZipHash !== ARIA2_WIN_X64_ZIP_SHA256) {
+    fs.rmSync(tmpZip, { force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    throw new Error(`aria2 zip SHA-256 mismatch: expected ${ARIA2_WIN_X64_ZIP_SHA256}, got ${actualZipHash}`);
+  }
+  const extractedExe = path.join(tmpDir, `aria2-${ARIA2_VERSION}-win-64bit-build1`, 'aria2c.exe');
+  if (!fs.existsSync(extractedExe)) {
+    throw new Error(`aria2c.exe missing inside downloaded archive.`);
+  }
+  const actualExeHash = sha256File(extractedExe);
+  if (actualExeHash !== ARIA2_WIN_X64_EXE_SHA256) {
+    fs.rmSync(tmpZip, { force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    throw new Error(`aria2c.exe SHA-256 mismatch: expected ${ARIA2_WIN_X64_EXE_SHA256}, got ${actualExeHash}`);
+  }
+  fs.copyFileSync(extractedExe, destination);
+  fs.copyFileSync(extractedExe, tauriDest);
+  fs.rmSync(tmpZip, { force: true });
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+  console.log(`Prepared verified ${filename} (${ARIA2_VERSION})`);
+}
+
+ensureAria2WindowsX64();

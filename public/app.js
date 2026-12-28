@@ -289,7 +289,7 @@ const SavewaveApp = () => {
   const [batchInput, setBatchInput] = useState('');
   const [batchMode, setBatchMode] = useState('video');
   const [queueBusy, setQueueBusy] = useState(false);
-  const [aria2Status, setAria2Status] = useState(null);
+  const [showSupported, setShowSupported] = useState(false);
   const engineRef = useRef(window.SavewaveCore.createMediaEngine());
   const [engineStatus, setEngineStatus] = useState({
     state: 'checking',
@@ -377,9 +377,6 @@ const SavewaveApp = () => {
       }).catch(() => {});
       engine.queueList?.().then(q => {
         if (q) setQueueData(q);
-      }).catch(() => {});
-      engine.queueGetAria2Status?.().then(st => {
-        if (st) setAria2Status(st);
       }).catch(() => {});
       const addListener = (eventName, cb) => {
         if (!engine.listenEvent) return;
@@ -545,9 +542,6 @@ const SavewaveApp = () => {
       engineRef.current.queueList?.().then(q => {
         if (q) setQueueData(q);
       }).catch(() => {});
-      engineRef.current.queueGetAria2Status?.().then(st => {
-        if (st) setAria2Status(st);
-      }).catch(() => {});
     }
     if (tabName === 'privacy') checkEngine(true);
     if (mainContentRef.current) {
@@ -673,6 +667,22 @@ const SavewaveApp = () => {
       setPlatformInfo(null);
       return;
     }
+    if (engineStatus.platform === 'desktop' && val.includes('\n') && val.split('\n').filter(l => l.trim()).length > 1) {
+      setPlatformInfo({
+        name: 'MULTIPLE LINKS',
+        icon: 'DIRECT',
+        isQueueLink: true
+      });
+      return;
+    }
+    if (engineStatus.platform === 'desktop' && window.SavewaveCore.isAria2Link?.(val)) {
+      setPlatformInfo({
+        name: 'TORRENT',
+        icon: 'DIRECT',
+        isQueueLink: true
+      });
+      return;
+    }
     const source = window.SavewaveCore.detectSource(val);
     if (source === 'spotify') {
       setPlatformInfo({
@@ -743,6 +753,22 @@ const SavewaveApp = () => {
     const requestedUrl = url.trim();
     const requestedMode = mode;
     if (!requestedUrl || loading || updatingYtDlp) return;
+    // Smart shortcut: magnet/torrent or multi-line pastes on desktop go straight to Downloads.
+    if (engineStatus.platform === 'desktop' && engineRef.current?.queueAddBatch && (window.SavewaveCore.isAria2Link?.(requestedUrl) || requestedUrl.includes('\n'))) {
+      try {
+        const res = await engineRef.current.queueAddBatch(requestedUrl, requestedMode);
+        if (res?.queue) setQueueData(res.queue);
+        setUrl('');
+        setPlatformInfo(null);
+        navigateToTab('queue');
+        if (res?.rejected?.length) {
+          showAlert(`Added ${res.added} link(s). Skipped ${res.rejected.length} unsupported item(s).`, 'DOWNLOADS');
+        }
+      } catch (err) {
+        showAlert(err?.message || 'Could not start download.', 'DOWNLOADS');
+      }
+      return;
+    }
     if (window.SavewaveCore.isUnavailableSource(window.SavewaveCore.detectSource(requestedUrl), requestedUrl)) {
       showAlert('This source is not currently supported by Savewave.', 'SOURCE UNAVAILABLE');
       return;
@@ -993,16 +1019,16 @@ const SavewaveApp = () => {
   }, /*#__PURE__*/React.createElement("button", {
     onClick: () => navigateToTab('downloader'),
     className: `nav-link-item ${activeTab === 'downloader' ? 'active-nav text-black' : ''}`
-  }, "Downloader"), engineStatus.platform === 'desktop' && /*#__PURE__*/React.createElement("button", {
+  }, "Save"), engineStatus.platform === 'desktop' && /*#__PURE__*/React.createElement("button", {
     onClick: () => navigateToTab('queue'),
     className: `nav-link-item ${activeTab === 'queue' ? 'active-nav text-black' : ''}`
-  }, "Queue", activeQueueCount > 0 ? ` (${activeQueueCount})` : ''), /*#__PURE__*/React.createElement("button", {
+  }, "Downloads", activeQueueCount > 0 ? ` (${activeQueueCount})` : ''), /*#__PURE__*/React.createElement("button", {
     onClick: () => navigateToTab('history'),
     className: `nav-link-item ${activeTab === 'history' ? 'active-nav text-black' : ''}`
-  }, "Local History"), /*#__PURE__*/React.createElement("button", {
+  }, "History"), /*#__PURE__*/React.createElement("button", {
     onClick: () => navigateToTab('privacy'),
     className: `nav-link-item ${activeTab === 'privacy' ? 'active-nav text-black' : ''}`
-  }, "Privacy"))), /*#__PURE__*/React.createElement("div", {
+  }, "Settings"))), /*#__PURE__*/React.createElement("div", {
     className: "mobile-tabs relative z-20 md:hidden",
     "aria-label": "Application sections"
   }, (engineStatus.platform === 'desktop' ? ['downloader', 'queue', 'history', 'privacy'] : ['downloader', 'history', 'privacy']).map(tab => /*#__PURE__*/React.createElement("button", {
@@ -1011,7 +1037,7 @@ const SavewaveApp = () => {
     onClick: () => navigateToTab(tab),
     className: activeTab === tab ? 'is-active' : '',
     "aria-current": activeTab === tab ? 'page' : undefined
-  }, tab === 'history' ? 'History' : tab === 'queue' ? `Queue${activeQueueCount > 0 ? ` (${activeQueueCount})` : ''}` : tab.charAt(0).toUpperCase() + tab.slice(1)))), activeTab === 'downloader' && /*#__PURE__*/React.createElement("div", {
+  }, tab === 'downloader' ? 'Save' : tab === 'queue' ? `Downloads${activeQueueCount > 0 ? ` (${activeQueueCount})` : ''}` : tab === 'history' ? 'History' : 'Settings'))), activeTab === 'downloader' && /*#__PURE__*/React.createElement("div", {
     className: "app-hero relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-9 md:pt-12 pb-10 md:pb-12 w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center"
   }, /*#__PURE__*/React.createElement("div", {
     className: "lg:col-span-6 flex flex-col justify-center"
@@ -1026,12 +1052,36 @@ const SavewaveApp = () => {
     key: `tab-${activeTab}`,
     className: "max-w-5xl mx-auto tab-page-transition"
   }, activeTab === 'downloader' && /*#__PURE__*/React.createElement(RigCard, null, /*#__PURE__*/React.createElement("div", {
-    className: "flex justify-between items-center mb-4"
+    className: "flex justify-between items-center gap-3 mb-4"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center gap-3"
   }, /*#__PURE__*/React.createElement("span", {
     className: "font-mono text-xs uppercase tracking-widest text-zinc-400 font-semibold"
-  }, "MEDIA LINK"), /*#__PURE__*/React.createElement("span", {
+  }, "PASTE A LINK"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setShowSupported(open => !open),
+    className: "font-mono text-[10px] uppercase tracking-wider text-zinc-400 hover:text-white border border-white/15 px-2 py-0.5 cursor-pointer transition-colors"
+  }, showSupported ? 'HIDE SUPPORTED' : 'WHAT WORKS?')), /*#__PURE__*/React.createElement("span", {
     className: "font-mono text-xs text-[#e03d27] font-bold"
-  }, platformInfo ? platformInfo.name : '')), /*#__PURE__*/React.createElement("div", {
+  }, platformInfo ? platformInfo.name : '')), showSupported && /*#__PURE__*/React.createElement("div", {
+    className: "mb-5 bg-[#0d0d0e] border border-white/10 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1"
+  }, "Videos & Reels"), /*#__PURE__*/React.createElement("p", {
+    className: "text-zinc-300 leading-relaxed"
+  }, "YouTube (videos & Shorts), Instagram Reels, and Threads posts.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1"
+  }, "Music & Audio"), /*#__PURE__*/React.createElement("p", {
+    className: "text-zinc-300 leading-relaxed"
+  }, "Spotify songs (auto-matches the best track), SoundCloud, and audio-only YouTube links.")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1"
+  }, "Files & Online Streams"), /*#__PURE__*/React.createElement("p", {
+    className: "text-zinc-300 leading-relaxed"
+  }, "Direct video, audio, image, and file links — plus online stream links.")), engineStatus.platform === 'desktop' && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    className: "font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1"
+  }, "Torrents & Batch Links"), /*#__PURE__*/React.createElement("p", {
+    className: "text-zinc-300 leading-relaxed"
+  }, "Magnet & .torrent links work right out of the box. Paste multiple links at once in Downloads."))), /*#__PURE__*/React.createElement("div", {
     className: `helper-status helper-${engineStatus.state}`,
     role: "status",
     "aria-live": "polite"
@@ -1050,11 +1100,11 @@ const SavewaveApp = () => {
   }, /*#__PURE__*/React.createElement("div", {
     className: "url-control flex-1"
   }, /*#__PURE__*/React.createElement("input", {
-    type: "url",
+    type: engineStatus.platform === 'desktop' ? 'text' : 'url',
     required: true,
     value: url,
     onChange: e => handleUrlChange(e.target.value),
-    placeholder: "Paste a supported media link",
+    placeholder: engineStatus.platform === 'desktop' ? 'Paste a video, song, file, or magnet link' : 'Paste a supported media link',
     "aria-label": "Media URL",
     autoComplete: "url",
     inputMode: "url",
@@ -1076,7 +1126,7 @@ const SavewaveApp = () => {
     className: "py-4 px-8 shrink-0"
   }, loading ? /*#__PURE__*/React.createElement("div", {
     className: "rig-spinner"
-  }) : 'RESOLVE'))), loading && /*#__PURE__*/React.createElement("div", {
+  }) : platformInfo?.isQueueLink ? 'START' : 'GET LINK'))), loading && /*#__PURE__*/React.createElement("div", {
     className: "slim-progress mt-3",
     role: "progressbar",
     "aria-label": "Resolving media",
@@ -1087,7 +1137,7 @@ const SavewaveApp = () => {
     style: {
       width: `${resolveProgress}%`
     }
-  })), platformInfo?.isDirect || mediaInfo?.type === 'image' ? null : platformInfo && platformInfo.isUnavailable ? /*#__PURE__*/React.createElement("div", {
+  })), platformInfo?.isDirect || platformInfo?.isQueueLink || mediaInfo?.type === 'image' ? null : platformInfo && platformInfo.isUnavailable ? /*#__PURE__*/React.createElement("div", {
     className: "bg-[#0d0d0e] py-3.5 px-4 border border-white/10 mt-6 font-mono text-xs uppercase text-center text-[#e03d27] font-bold"
   }, "This source is not currently supported by Savewave.") : platformInfo && platformInfo.isAudioOnly ? /*#__PURE__*/React.createElement("div", {
     className: "bg-[#0d0d0e] py-3.5 px-4 border border-white/10 mt-6 font-mono text-xs uppercase text-center text-[#e03d27] font-bold flex items-center justify-center gap-2"
@@ -1162,9 +1212,9 @@ const SavewaveApp = () => {
     className: "flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-5"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", {
     className: "font-mono text-xs uppercase tracking-widest text-zinc-400 font-semibold"
-  }, "PERSISTENT DOWNLOAD QUEUE"), /*#__PURE__*/React.createElement("small", {
+  }, "DOWNLOADS"), /*#__PURE__*/React.createElement("small", {
     className: "text-[11px] text-zinc-500 font-mono"
-  }, "Crash-safe • Up to ", queueData.maxConcurrent || 2, " concurrent • Direct 6x, yt-dlp, aria2")), /*#__PURE__*/React.createElement("div", {
+  }, "Saves automatically • Pause or resume anytime • Up to ", queueData.maxConcurrent || 2, " at once")), /*#__PURE__*/React.createElement("div", {
     className: "flex items-center gap-2"
   }, queueData.items.some(i => i.state === 'done' || i.state === 'cancelled') && /*#__PURE__*/React.createElement(RigButton, {
     variant: "outline",
@@ -1174,21 +1224,15 @@ const SavewaveApp = () => {
     variant: "outline",
     className: "py-2 px-4 text-[10px]",
     onClick: () => engineRef.current?.openDownloadsFolder?.().catch(() => {})
-  }, "OPEN FOLDER"))), aria2Status && /*#__PURE__*/React.createElement("div", {
-    className: "mb-4 px-3 py-2 bg-[#0d0d0e] border border-white/10 font-mono text-[10px] flex flex-wrap items-center justify-between gap-2"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: aria2Status.available ? 'text-emerald-400' : 'text-zinc-400'
-  }, "ARIA2 SIDECAR: ", aria2Status.available ? `READY${aria2Status.version ? ` v${aria2Status.version}` : ''}` : 'OPTIONAL (NOT INSTALLED)'), !aria2Status.available && /*#__PURE__*/React.createElement("span", {
-    className: "text-zinc-500"
-  }, "For magnet/.torrent links: winget install aria2.aria2")), /*#__PURE__*/React.createElement("form", {
+  }, "OPEN FOLDER"))), /*#__PURE__*/React.createElement("form", {
     onSubmit: handleQueueAddBatch,
     className: "mb-6"
   }, /*#__PURE__*/React.createElement("textarea", {
     value: batchInput,
     onChange: e => setBatchInput(e.target.value),
     rows: 3,
-    placeholder: "Paste one or more links (one per line) — YouTube, Spotify, Reels, direct files, .m3u8, or magnet: links",
-    "aria-label": "Batch download links",
+    placeholder: "Paste one or more links (one per line) — videos, songs, files, or magnet links",
+    "aria-label": "Download links",
     className: "w-full bg-[#0d0d0e] border border-white/15 p-3 font-mono text-xs text-white placeholder-zinc-500 outline-none focus:border-[#e03d27] resize-y"
   }), /*#__PURE__*/React.createElement("div", {
     className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-3"
@@ -1207,16 +1251,17 @@ const SavewaveApp = () => {
     type: "submit",
     disabled: queueBusy || !batchInput.trim(),
     className: "py-2.5 px-6 text-[11px]"
-  }, queueBusy ? 'ADDING...' : 'ADD TO QUEUE'))), queueData.items.length === 0 ? /*#__PURE__*/React.createElement("p", {
+  }, queueBusy ? 'ADDING...' : 'ADD LINKS'))), queueData.items.length === 0 ? /*#__PURE__*/React.createElement("p", {
     className: "font-mono text-xs text-zinc-600"
-  }, "Queue is empty. Paste links above to start batch downloading.") : /*#__PURE__*/React.createElement("div", {
+  }, "Nothing downloading yet. Paste links above to start.") : /*#__PURE__*/React.createElement("div", {
     className: "flex flex-col gap-3"
   }, queueData.items.map(item => {
     const pct = Number.isFinite(item.percent) ? Math.round(item.percent) : null;
     const dlLabel = formatBytes(item.downloadedBytes);
     const totLabel = formatBytes(item.totalBytes);
     const stateColor = item.state === 'done' ? 'text-emerald-400' : item.state === 'active' || item.state === 'verifying' ? 'text-[#e03d27]' : item.state === 'error' ? 'text-red-400' : item.state === 'paused' ? 'text-amber-400' : 'text-zinc-400';
-    const engineLabel = item.engine === 'direct' ? 'DIRECT 6X' : item.engine === 'aria2' ? 'ARIA2' : 'YT-DLP';
+    const stateLabel = item.state === 'active' ? 'Downloading' : item.state === 'queued' ? 'Waiting' : item.state === 'verifying' ? 'Finishing' : item.state === 'paused' ? 'Paused' : item.state === 'done' ? 'Done' : item.state === 'error' ? 'Failed' : 'Cancelled';
+    const engineLabel = item.engine === 'direct' ? 'Fast' : item.engine === 'aria2' ? 'Torrent' : 'Media';
     return /*#__PURE__*/React.createElement("div", {
       key: item.id,
       className: "bg-[#0d0d0e] border border-white/10 p-4 flex flex-col gap-2.5"
@@ -1232,7 +1277,7 @@ const SavewaveApp = () => {
       className: "text-zinc-300"
     }, engineLabel), /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("span", {
       className: stateColor
-    }, item.state.toUpperCase()), pct !== null && (item.state === 'active' || item.state === 'paused') && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("span", null, pct, "%")), (dlLabel || totLabel) && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("span", null, dlLabel || '0 B', totLabel ? ` / ${totLabel}` : '')), item.speed && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("span", null, item.speed)), item.eta && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("span", null, "ETA ", item.eta)))), /*#__PURE__*/React.createElement("div", {
+    }, stateLabel), pct !== null && (item.state === 'active' || item.state === 'paused') && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("span", null, pct, "%")), (dlLabel || totLabel) && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("span", null, dlLabel || '0 B', totLabel ? ` / ${totLabel}` : '')), item.speed && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("span", null, item.speed)), item.eta && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("span", null, item.eta, " left")))), /*#__PURE__*/React.createElement("div", {
       className: "flex items-center gap-1.5 shrink-0 font-mono text-[10px]"
     }, (item.state === 'active' || item.state === 'queued') && /*#__PURE__*/React.createElement("button", {
       type: "button",

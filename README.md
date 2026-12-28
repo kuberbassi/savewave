@@ -26,13 +26,16 @@
 
 ## Supported sources
 
-| Source | Media |
-| --- | --- |
-| YouTube | Video, audio and Shorts |
-| Instagram | Reels; login may be required |
-| SoundCloud | Audio |
-| Spotify | Track matching to available audio |
-| Direct links | Supported video, audio and image files |
+| Source | Media | Platform |
+| --- | --- | --- |
+| YouTube | Video, audio, and Shorts | Windows & Android |
+| Instagram | Reels (login may be required) | Windows & Android |
+| SoundCloud | Audio | Windows & Android |
+| Threads | Videos & posts | Windows & Android |
+| Spotify | Smart track matching to available audio | Windows & Android |
+| Direct files & streams | Videos, audio, images, files, and HLS/DASH streams | Windows & Android |
+| Magnet & `.torrent` links | Built-in `aria2` engine (nothing extra to install) | Windows |
+| Batch Downloads queue | Multiple links at once with pause/resume | Windows |
 
 ## How it works
 
@@ -76,7 +79,7 @@ The Rust core provides source validation, Spotify resolution and matching, commo
 
 ## Third-party distribution
 
-Windows release preparation copies a binary supplied by `ffmpeg-static` alongside yt-dlp. Those binaries have their own licenses and corresponding-source and notice requirements; the root project license does not replace them. Before distributing a release, verify the exact binaries and build configuration, include the required third-party notices, and provide the corresponding source where required. Android uses its own packaged extraction components, whose terms also need review.
+Windows release preparation bundles pinned, SHA-256-verified binaries for `yt-dlp`, `ffmpeg` (from `ffmpeg-static`), and `aria2c` (`1.37.0`). Those binaries have their own licenses and corresponding-source and notice requirements; the root project license does not replace them. Before distributing a release, verify the exact binaries and build configuration, include the required third-party notices, and provide the corresponding source where required. Android uses its own packaged extraction components, whose terms also need review.
 
 ## Development
 
@@ -103,7 +106,7 @@ npm run tauri:dev
 <details>
 <summary>Release and signing</summary>
 
-Pushing a `vX.Y.Z` tag runs the [release workflow](.github/workflows/release.yml), which builds the Windows installer and signed Android ARM64 APK, then publishes them with SHA-256 checksums. New Android APKs include the version in their filename.
+Pushing to `main` runs the automated [release workflow](.github/workflows/release.yml), which computes the next patch version, bundles `yt-dlp`/`ffmpeg`/`aria2c` on Windows, builds the signed Android ARM64 APK, generates SHA-256 checksums + Ed25519 signature + SLSA build provenance attestation, and publishes everything to GitHub Releases.
 
 Android signing requires these GitHub Actions secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_STORE_PASSWORD`, and `ANDROID_KEY_PASSWORD`.
 

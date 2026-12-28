@@ -205,7 +205,7 @@ const SavewaveApp = () => {
   const [batchInput, setBatchInput] = useState('');
   const [batchMode, setBatchMode] = useState('video');
   const [queueBusy, setQueueBusy] = useState(false);
-  const [aria2Status, setAria2Status] = useState(null);
+  const [showSupported, setShowSupported] = useState(false);
   const engineRef = useRef(window.SavewaveCore.createMediaEngine());
   const [engineStatus, setEngineStatus] = useState({ state: 'checking', platform: 'web', version: null });
   const updateCheckInFlightRef = useRef(false);
@@ -268,7 +268,6 @@ const SavewaveApp = () => {
       engine.getSettings?.().then((s) => { if (s) setDesktopSettings(s); }).catch(() => {});
       engine.getCachedUpdate?.().then((cached) => { if (cached) setUpdateInfo(cached); }).catch(() => {});
       engine.queueList?.().then((q) => { if (q) setQueueData(q); }).catch(() => {});
-      engine.queueGetAria2Status?.().then((st) => { if (st) setAria2Status(st); }).catch(() => {});
 
       const addListener = (eventName, cb) => {
         if (!engine.listenEvent) return;
@@ -421,7 +420,6 @@ const SavewaveApp = () => {
     if (tabName === 'history') setVisibleHistoryCount(HISTORY_PAGE_SIZE);
     if (tabName === 'queue') {
       engineRef.current.queueList?.().then((q) => { if (q) setQueueData(q); }).catch(() => {});
-      engineRef.current.queueGetAria2Status?.().then((st) => { if (st) setAria2Status(st); }).catch(() => {});
     }
     if (tabName === 'privacy') checkEngine(true);
     if (mainContentRef.current) {
@@ -552,6 +550,14 @@ const SavewaveApp = () => {
       setPlatformInfo(null);
       return;
     }
+    if (engineStatus.platform === 'desktop' && val.includes('\n') && val.split('\n').filter((l) => l.trim()).length > 1) {
+      setPlatformInfo({ name: 'MULTIPLE LINKS', icon: 'DIRECT', isQueueLink: true });
+      return;
+    }
+    if (engineStatus.platform === 'desktop' && window.SavewaveCore.isAria2Link?.(val)) {
+      setPlatformInfo({ name: 'TORRENT', icon: 'DIRECT', isQueueLink: true });
+      return;
+    }
     const source = window.SavewaveCore.detectSource(val);
     if (source === 'spotify') {
       setPlatformInfo({ name: 'SPOTIFY MATCH', icon: 'SPOTIFY', isAudioOnly: true });
@@ -590,6 +596,26 @@ const SavewaveApp = () => {
     const requestedUrl = url.trim();
     const requestedMode = mode;
     if (!requestedUrl || loading || updatingYtDlp) return;
+    // Smart shortcut: magnet/torrent or multi-line pastes on desktop go straight to Downloads.
+    if (
+      engineStatus.platform === 'desktop'
+      && engineRef.current?.queueAddBatch
+      && (window.SavewaveCore.isAria2Link?.(requestedUrl) || requestedUrl.includes('\n'))
+    ) {
+      try {
+        const res = await engineRef.current.queueAddBatch(requestedUrl, requestedMode);
+        if (res?.queue) setQueueData(res.queue);
+        setUrl('');
+        setPlatformInfo(null);
+        navigateToTab('queue');
+        if (res?.rejected?.length) {
+          showAlert(`Added ${res.added} link(s). Skipped ${res.rejected.length} unsupported item(s).`, 'DOWNLOADS');
+        }
+      } catch (err) {
+        showAlert(err?.message || 'Could not start download.', 'DOWNLOADS');
+      }
+      return;
+    }
     if (window.SavewaveCore.isUnavailableSource(window.SavewaveCore.detectSource(requestedUrl), requestedUrl)) {
       showAlert('This source is not currently supported by Savewave.', 'SOURCE UNAVAILABLE');
       return;
@@ -811,14 +837,14 @@ const SavewaveApp = () => {
         </div>
 
         <div className="hidden md:flex items-center gap-8 font-mono text-xs uppercase tracking-widest text-black/80 font-semibold">
-          <button onClick={() => navigateToTab('downloader')} className={`nav-link-item ${activeTab === 'downloader' ? 'active-nav text-black' : ''}`}>Downloader</button>
+          <button onClick={() => navigateToTab('downloader')} className={`nav-link-item ${activeTab === 'downloader' ? 'active-nav text-black' : ''}`}>Save</button>
           {engineStatus.platform === 'desktop' && (
             <button onClick={() => navigateToTab('queue')} className={`nav-link-item ${activeTab === 'queue' ? 'active-nav text-black' : ''}`}>
-              Queue{activeQueueCount > 0 ? ` (${activeQueueCount})` : ''}
+              Downloads{activeQueueCount > 0 ? ` (${activeQueueCount})` : ''}
             </button>
           )}
-          <button onClick={() => navigateToTab('history')} className={`nav-link-item ${activeTab === 'history' ? 'active-nav text-black' : ''}`}>Local History</button>
-          <button onClick={() => navigateToTab('privacy')} className={`nav-link-item ${activeTab === 'privacy' ? 'active-nav text-black' : ''}`}>Privacy</button>
+          <button onClick={() => navigateToTab('history')} className={`nav-link-item ${activeTab === 'history' ? 'active-nav text-black' : ''}`}>History</button>
+          <button onClick={() => navigateToTab('privacy')} className={`nav-link-item ${activeTab === 'privacy' ? 'active-nav text-black' : ''}`}>Settings</button>
         </div>
 
       </nav>
@@ -826,7 +852,7 @@ const SavewaveApp = () => {
       <div className="mobile-tabs relative z-20 md:hidden" aria-label="Application sections">
         {(engineStatus.platform === 'desktop' ? ['downloader', 'queue', 'history', 'privacy'] : ['downloader', 'history', 'privacy']).map((tab) => (
           <button key={tab} type="button" onClick={() => navigateToTab(tab)} className={activeTab === tab ? 'is-active' : ''} aria-current={activeTab === tab ? 'page' : undefined}>
-            {tab === 'history' ? 'History' : tab === 'queue' ? `Queue${activeQueueCount > 0 ? ` (${activeQueueCount})` : ''}` : tab.charAt(0).toUpperCase() + tab.slice(1)}
+            {tab === 'downloader' ? 'Save' : tab === 'queue' ? `Downloads${activeQueueCount > 0 ? ` (${activeQueueCount})` : ''}` : tab === 'history' ? 'History' : 'Settings'}
           </button>
         ))}
       </div>
@@ -854,14 +880,46 @@ const SavewaveApp = () => {
           {/* ACTUAL WORKING DOWNLOADER SECTION */}
           {activeTab === 'downloader' && (
             <RigCard>
-              <div className="flex justify-between items-center mb-4">
-                <span className="font-mono text-xs uppercase tracking-widest text-zinc-400 font-semibold">
-                  MEDIA LINK
-                </span>
+              <div className="flex justify-between items-center gap-3 mb-4">
+                <div className="flex items-center gap-3">
+                  <span className="font-mono text-xs uppercase tracking-widest text-zinc-400 font-semibold">
+                    PASTE A LINK
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowSupported((open) => !open)}
+                    className="font-mono text-[10px] uppercase tracking-wider text-zinc-400 hover:text-white border border-white/15 px-2 py-0.5 cursor-pointer transition-colors"
+                  >
+                    {showSupported ? 'HIDE SUPPORTED' : 'WHAT WORKS?'}
+                  </button>
+                </div>
                 <span className="font-mono text-xs text-[#e03d27] font-bold">
                   {platformInfo ? platformInfo.name : ''}
                 </span>
               </div>
+
+              {showSupported && (
+                <div className="mb-5 bg-[#0d0d0e] border border-white/10 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <div className="font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1">Videos &amp; Reels</div>
+                    <p className="text-zinc-300 leading-relaxed">YouTube (videos &amp; Shorts), Instagram Reels, and Threads posts.</p>
+                  </div>
+                  <div>
+                    <div className="font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1">Music &amp; Audio</div>
+                    <p className="text-zinc-300 leading-relaxed">Spotify songs (auto-matches the best track), SoundCloud, and audio-only YouTube links.</p>
+                  </div>
+                  <div>
+                    <div className="font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1">Files &amp; Online Streams</div>
+                    <p className="text-zinc-300 leading-relaxed">Direct video, audio, image, and file links — plus online stream links.</p>
+                  </div>
+                  {engineStatus.platform === 'desktop' && (
+                    <div>
+                      <div className="font-mono text-[10px] uppercase text-[#e03d27] font-bold mb-1">Torrents &amp; Batch Links</div>
+                      <p className="text-zinc-300 leading-relaxed">Magnet &amp; .torrent links work right out of the box. Paste multiple links at once in Downloads.</p>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className={`helper-status helper-${engineStatus.state}`} role="status" aria-live="polite">
                 <div>
@@ -888,11 +946,11 @@ const SavewaveApp = () => {
                 <div className="flex flex-col md:flex-row gap-3">
                   <div className="url-control flex-1">
                     <input
-                      type="url"
+                      type={engineStatus.platform === 'desktop' ? 'text' : 'url'}
                       required
                       value={url}
                       onChange={(e) => handleUrlChange(e.target.value)}
-                      placeholder="Paste a supported media link"
+                      placeholder={engineStatus.platform === 'desktop' ? 'Paste a video, song, file, or magnet link' : 'Paste a supported media link'}
                       aria-label="Media URL"
                       autoComplete="url"
                       inputMode="url"
@@ -924,7 +982,7 @@ const SavewaveApp = () => {
                   </div>
 
                   <RigButton variant="red" type="submit" disabled={loading || updatingYtDlp || engineStatus.state !== 'ready' || platformInfo?.isUnavailable} className="py-4 px-8 shrink-0">
-                    {loading ? <div className="rig-spinner"></div> : 'RESOLVE'}
+                    {loading ? <div className="rig-spinner"></div> : platformInfo?.isQueueLink ? 'START' : 'GET LINK'}
                   </RigButton>
                 </div>
               </form>
@@ -936,7 +994,7 @@ const SavewaveApp = () => {
               )}
 
               {/* Mode Toggle */}
-              {platformInfo?.isDirect || mediaInfo?.type === 'image' ? null : platformInfo && platformInfo.isUnavailable ? (
+              {platformInfo?.isDirect || platformInfo?.isQueueLink || mediaInfo?.type === 'image' ? null : platformInfo && platformInfo.isUnavailable ? (
                 <div className="bg-[#0d0d0e] py-3.5 px-4 border border-white/10 mt-6 font-mono text-xs uppercase text-center text-[#e03d27] font-bold">
                   This source is not currently supported by Savewave.
                 </div>
@@ -1017,14 +1075,14 @@ const SavewaveApp = () => {
             </RigCard>
           )}
 
-          {/* TAB: BATCH QUEUE (DESKTOP) */}
+          {/* TAB: DOWNLOADS (DESKTOP) */}
           {activeTab === 'queue' && engineStatus.platform === 'desktop' && (
             <RigCard>
               <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-5">
                 <div>
-                  <h2 className="font-mono text-xs uppercase tracking-widest text-zinc-400 font-semibold">PERSISTENT DOWNLOAD QUEUE</h2>
+                  <h2 className="font-mono text-xs uppercase tracking-widest text-zinc-400 font-semibold">DOWNLOADS</h2>
                   <small className="text-[11px] text-zinc-500 font-mono">
-                    Crash-safe • Up to {queueData.maxConcurrent || 2} concurrent • Direct 6x, yt-dlp, aria2
+                    Saves automatically • Pause or resume anytime • Up to {queueData.maxConcurrent || 2} at once
                   </small>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1039,24 +1097,13 @@ const SavewaveApp = () => {
                 </div>
               </div>
 
-              {aria2Status && (
-                <div className="mb-4 px-3 py-2 bg-[#0d0d0e] border border-white/10 font-mono text-[10px] flex flex-wrap items-center justify-between gap-2">
-                  <span className={aria2Status.available ? 'text-emerald-400' : 'text-zinc-400'}>
-                    ARIA2 SIDECAR: {aria2Status.available ? `READY${aria2Status.version ? ` v${aria2Status.version}` : ''}` : 'OPTIONAL (NOT INSTALLED)'}
-                  </span>
-                  {!aria2Status.available && (
-                    <span className="text-zinc-500">For magnet/.torrent links: winget install aria2.aria2</span>
-                  )}
-                </div>
-              )}
-
               <form onSubmit={handleQueueAddBatch} className="mb-6">
                 <textarea
                   value={batchInput}
                   onChange={(e) => setBatchInput(e.target.value)}
                   rows={3}
-                  placeholder="Paste one or more links (one per line) — YouTube, Spotify, Reels, direct files, .m3u8, or magnet: links"
-                  aria-label="Batch download links"
+                  placeholder="Paste one or more links (one per line) — videos, songs, files, or magnet links"
+                  aria-label="Download links"
                   className="w-full bg-[#0d0d0e] border border-white/15 p-3 font-mono text-xs text-white placeholder-zinc-500 outline-none focus:border-[#e03d27] resize-y"
                 />
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-3">
@@ -1065,13 +1112,13 @@ const SavewaveApp = () => {
                     <button type="button" onClick={() => setBatchMode('audio')} className={`px-3 py-1.5 cursor-pointer ${batchMode === 'audio' ? 'bg-[#e03d27] text-white font-bold' : 'text-zinc-400 hover:text-white'}`}>Audio</button>
                   </div>
                   <RigButton variant="red" type="submit" disabled={queueBusy || !batchInput.trim()} className="py-2.5 px-6 text-[11px]">
-                    {queueBusy ? 'ADDING...' : 'ADD TO QUEUE'}
+                    {queueBusy ? 'ADDING...' : 'ADD LINKS'}
                   </RigButton>
                 </div>
               </form>
 
               {queueData.items.length === 0 ? (
-                <p className="font-mono text-xs text-zinc-600">Queue is empty. Paste links above to start batch downloading.</p>
+                <p className="font-mono text-xs text-zinc-600">Nothing downloading yet. Paste links above to start.</p>
               ) : (
                 <div className="flex flex-col gap-3">
                   {queueData.items.map((item) => {
@@ -1083,7 +1130,14 @@ const SavewaveApp = () => {
                       : item.state === 'error' ? 'text-red-400'
                       : item.state === 'paused' ? 'text-amber-400'
                       : 'text-zinc-400';
-                    const engineLabel = item.engine === 'direct' ? 'DIRECT 6X' : item.engine === 'aria2' ? 'ARIA2' : 'YT-DLP';
+                    const stateLabel = item.state === 'active' ? 'Downloading'
+                      : item.state === 'queued' ? 'Waiting'
+                      : item.state === 'verifying' ? 'Finishing'
+                      : item.state === 'paused' ? 'Paused'
+                      : item.state === 'done' ? 'Done'
+                      : item.state === 'error' ? 'Failed'
+                      : 'Cancelled';
+                    const engineLabel = item.engine === 'direct' ? 'Fast' : item.engine === 'aria2' ? 'Torrent' : 'Media';
                     return (
                       <div key={item.id} className="bg-[#0d0d0e] border border-white/10 p-4 flex flex-col gap-2.5">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1092,11 +1146,11 @@ const SavewaveApp = () => {
                             <div className="font-mono text-[10px] text-zinc-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                               <span className="text-zinc-300">{engineLabel}</span>
                               <span>•</span>
-                              <span className={stateColor}>{item.state.toUpperCase()}</span>
+                              <span className={stateColor}>{stateLabel}</span>
                               {pct !== null && (item.state === 'active' || item.state === 'paused') && <><span>•</span><span>{pct}%</span></>}
                               {(dlLabel || totLabel) && <><span>•</span><span>{dlLabel || '0 B'}{totLabel ? ` / ${totLabel}` : ''}</span></>}
                               {item.speed && <><span>•</span><span>{item.speed}</span></>}
-                              {item.eta && <><span>•</span><span>ETA {item.eta}</span></>}
+                              {item.eta && <><span>•</span><span>{item.eta} left</span></>}
                             </div>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0 font-mono text-[10px]">
