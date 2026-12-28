@@ -119,3 +119,12 @@ To release, update `RELEASE_NOTES.md` and the version in `package.json`, `Cargo.
 
 
 Copyright © 2026 Kuber Bassi. Original project source code is licensed under the [GNU General Public License v3.0 only](LICENSE). Third-party components and assets retain their own licenses and notices.
+
+
+## Android keystore recovery
+
+If you need to restore `Savewave-release.jks` from your `ANDROID_KEYSTORE_BASE64` backup (PowerShell):
+
+```powershell
+[IO.File]::WriteAllBytes("C:\path\to\Savewave-release.jks", [Convert]::FromBase64String("PASTE_BASE64_HERE"))
+```
