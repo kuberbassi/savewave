@@ -50,6 +50,18 @@ const KNOWN_MUSIC_LABELS: &[&str] = &[
     "vevo",
 ];
 
+const ARTIST_JOIN_WORDS: &[&str] = &[
+    "feat",
+    "ft",
+    "featuring",
+    "with",
+    "mit",
+    "x",
+    "and",
+    "und",
+    "vs",
+];
+
 fn version_patterns() -> &'static [(&'static str, Regex)] {
     static PATS: OnceLock<Vec<(&'static str, Regex)>> = OnceLock::new();
     PATS.get_or_init(|| {
@@ -63,8 +75,11 @@ fn version_patterns() -> &'static [(&'static str, Regex)] {
             ("karaoke", Regex::new(r"\bkaraoke\b").unwrap()),
             ("slowed", Regex::new(r"\bslowed\b").unwrap()),
             ("sped-up", Regex::new(r"\bsped\s*up\b|\bspeed\s*up\b").unwrap()),
+            ("reverb", Regex::new(r"\breverb\b").unwrap()),
+            ("bassboost", Regex::new(r"\bbass\s*boost(?:ed)?\b").unwrap()),
+            ("acapella", Regex::new(r"\ba\s*capp?ella\b").unwrap()),
             ("nightcore", Regex::new(r"\bnightcore\b").unwrap()),
-            ("8d", Regex::new(r"\b8d\b").unwrap()),
+            ("8d", Regex::new(r"\b8d(?:\s+audio)?\b").unwrap()),
             ("clean", Regex::new(r"\bclean(?:\s+version)?\b").unwrap()),
             ("demo", Regex::new(r"\bdemo\b").unwrap()),
             ("extended", Regex::new(r"\bextended\b").unwrap()),
@@ -247,6 +262,53 @@ fn is_known_music_label(uploader: &str) -> bool {
         .any(|label| norm == *label || norm.contains(label))
 }
 
+fn contains_whole_words(needle: &str, haystack: &str) -> bool {
+    if needle.is_empty() || haystack.is_empty() {
+        return false;
+    }
+    let padded_needle = format!(" {needle} ");
+    let padded_hay = format!(" {haystack} ");
+    padded_hay.contains(&padded_needle)
+}
+
+/// Checks if a single folded artist credit string (e.g. "Velmar und Misdemeanor" or
+/// "Drake feat. Rihanna") contains all expected artists with only join words left over.
+fn folded_multi_artist_score(expected: &[String], single_actual: &str) -> f64 {
+    if expected.len() < 2 || single_actual.is_empty() {
+        return 0.0;
+    }
+    if !contains_whole_words(&expected[0], single_actual) {
+        return 0.0;
+    }
+    let mut by_len: Vec<&str> = expected.iter().map(|s| s.as_str()).collect();
+    // Longest first prevents "alpha" from breaking up "alpha bravo"
+    by_len.sort_by(|a, b| b.len().cmp(&a.len()));
+
+    let mut leftover = format!(" {single_actual} ");
+    let mut matched = 0usize;
+    for artist in &by_len {
+        let token = format!(" {artist} ");
+        if leftover.contains(&token) {
+            leftover = leftover.replacen(&token, " ", 1);
+            matched += 1;
+        }
+    }
+    if matched == 0 {
+        return 0.0;
+    }
+    let join_set: HashSet<&str> = ARTIST_JOIN_WORDS.iter().copied().collect();
+    let extra_words = leftover
+        .split_whitespace()
+        .filter(|w| !join_set.contains(*w))
+        .count();
+    let coverage = matched as f64 / expected.len() as f64;
+    if extra_words == 0 {
+        coverage
+    } else {
+        (coverage * 0.85).min(0.84)
+    }
+}
+
 fn artist_similarity(track: &TrackIdentity, candidate: &MatchCandidate) -> f64 {
     let mut expected: Vec<String> = Vec::new();
     let mut seen = HashSet::new();
@@ -261,19 +323,64 @@ fn artist_similarity(track: &TrackIdentity, candidate: &MatchCandidate) -> f64 {
         return 0.0;
     }
 
+    // SpotDL-inspired folded multi-artist check: e.g. ["velmar", "misdemeanor"] vs ["velmar und misdemeanor"]
+    if expected.len() > 1 && actual.len() == 1 {
+        let folded = folded_multi_artist_score(&expected, &actual[0]);
+        if folded >= 0.99 {
+            return 1.0;
+        }
+    }
+
     // Also inspect candidate title when uploader is a label (e.g. T-Series / Sony Music)
+    // or when featured artists are placed in the title ("Artist A - Song (feat. Artist B)").
     let title_norm = normalize(&candidate.title);
     let title_ascii = transliterate_ascii(&candidate.title);
+    let is_label = candidate
+        .uploader
+        .as_deref()
+        .map(is_known_music_label)
+        .unwrap_or(false)
+        || actual.iter().any(|a| is_known_music_label(a));
 
-    let best_for = |artist: &str| -> f64 {
+    let base_title_norm = normalize(&feature_agnostic_title(&track.title));
+    let title_without_song = if !base_title_norm.is_empty() && contains_whole_words(&base_title_norm, &title_norm) {
+        format!(" {title_norm} ").replacen(&format!(" {base_title_norm} "), " ", 1)
+    } else {
+        // Only scan after a join word when the base title isn't directly removable
+        let words: Vec<&str> = title_norm.split_whitespace().collect();
+        let join_set: HashSet<&str> = ARTIST_JOIN_WORDS.iter().copied().collect();
+        match words.iter().position(|w| join_set.contains(*w)) {
+            Some(idx) => format!(" {} ", words[idx + 1..].join(" ")),
+            None => String::new(),
+        }
+    };
+    let main_artist = &expected[0];
+    let title_other_artists = format!(" {title_without_song} ")
+        .replacen(&format!(" {main_artist} "), " ", 1);
+
+    let best_for = |idx: usize, artist: &str| -> f64 {
         let artist_ascii = transliterate_ascii(artist);
         let mut best = actual
             .iter()
             .map(|val| {
-                if val.contains(artist) || artist.contains(val.as_str()) {
+                let target_val = if idx > 0
+                    && !contains_whole_words(main_artist, artist)
+                    && contains_whole_words(main_artist, val)
+                    && val != artist
+                {
+                    let stripped = format!(" {val} ")
+                        .replacen(&format!(" {main_artist} "), " ", 1);
+                    stripped.trim().to_string()
+                } else {
+                    val.clone()
+                };
+                if target_val.is_empty() {
+                    return 0.0;
+                }
+                if contains_whole_words(artist, &target_val) {
                     1.0
                 } else {
-                    text_similarity(artist, val)
+                    text_similarity(artist, &target_val)
                 }
             })
             .fold(0.0_f64, f64::max);
@@ -281,24 +388,37 @@ fn artist_similarity(track: &TrackIdentity, candidate: &MatchCandidate) -> f64 {
         // If candidate uploader is a major label and the artist appears in the video title,
         // recover strong artist evidence!
         if best < 0.85
-            && (candidate
-                .uploader
-                .as_deref()
-                .map(is_known_music_label)
-                .unwrap_or(false)
-                || actual.iter().any(|a| is_known_music_label(a)))
-            && (title_norm.contains(artist)
+            && is_label
+            && (contains_whole_words(artist, &title_norm)
                 || (!artist_ascii.is_empty()
                     && artist_ascii.len() >= 3
-                    && title_ascii.contains(&artist_ascii)))
+                    && contains_whole_words(&artist_ascii, &title_ascii)))
         {
             best = best.max(0.88);
+        }
+
+        // SpotDL fixup: for featured artists (idx > 0), accept whole-word match in title remainder
+        // after removing both the song title and the main artist (guards "khalid" in "dj khalid").
+        if idx > 0 && best < 0.85 && !title_other_artists.trim().is_empty() {
+            let hay = if contains_whole_words(main_artist, artist) {
+                title_without_song.trim()
+            } else {
+                title_other_artists.trim()
+            };
+            if contains_whole_words(artist, hay) {
+                best = best.max(0.90);
+            }
         }
         best
     };
 
-    let primary = best_for(&expected[0]);
-    let credited = expected.iter().map(|a| best_for(a)).sum::<f64>() / expected.len() as f64;
+    let primary = best_for(0, &expected[0]);
+    let credited = expected
+        .iter()
+        .enumerate()
+        .map(|(i, a)| best_for(i, a))
+        .sum::<f64>()
+        / expected.len() as f64;
     0.7 * primary + 0.3 * credited
 }
 
@@ -323,6 +443,9 @@ fn incompatible_versions(track: &TrackIdentity, candidate: &MatchCandidate) -> V
         "karaoke",
         "slowed",
         "sped-up",
+        "reverb",
+        "bassboost",
+        "acapella",
         "nightcore",
         "8d",
         "clean",
@@ -718,5 +841,94 @@ mod tests {
         );
         let matched = confident_match(&track, &[label_vid]).expect("should match label upload");
         assert_eq!(matched.candidate.video_id, "BddP6PYo2gs");
+    }
+
+    #[test]
+    fn rejects_bassboosted_reverb_and_acapella_traps() {
+        let track = TrackIdentity {
+            track_id: "traptest".into(),
+            title: "Starboy".into(),
+            artist: "The Weeknd".into(),
+            artists: vec!["The Weeknd".into()],
+            primary_artist: "The Weeknd".into(),
+            album: None,
+            duration: Some(230),
+            release_year: None,
+            explicit: None,
+            isrc: None,
+            thumbnail: None,
+        };
+        for bad_title in [
+            "Starboy (Bass Boosted)",
+            "Starboy (Reverb)",
+            "Starboy (Acapella)",
+            "Starboy (8D Audio)",
+        ] {
+            let trap = sample_candidate("bad1", "song", bad_title, &["The Weeknd"], Some(230));
+            let eval = evaluate_candidate(&track, &trap);
+            assert!(!eval.accepted, "expected rejection for {bad_title}");
+            assert!(eval.rejection_reasons.contains(&"VERSION_CONFLICT".to_string()));
+        }
+    }
+
+    #[test]
+    fn matches_folded_multi_artist_credits_and_title_features() {
+        let track = TrackIdentity {
+            track_id: "fold".into(),
+            title: "Midnight Run".into(),
+            artist: "Velmar, Misdemeanor".into(),
+            artists: vec!["Velmar".into(), "Misdemeanor".into()],
+            primary_artist: "Velmar".into(),
+            album: None,
+            duration: Some(190),
+            release_year: None,
+            explicit: None,
+            isrc: None,
+            thumbnail: None,
+        };
+        let folded = sample_candidate("f1", "song", "Midnight Run", &["Velmar und Misdemeanor"], Some(190));
+        let eval_folded = evaluate_candidate(&track, &folded);
+        assert!(eval_folded.accepted);
+        assert!(eval_folded.evidence.artist >= 0.99);
+
+        let title_feat = sample_candidate("f2", "song", "Midnight Run (feat. Misdemeanor)", &["Velmar"], Some(190));
+        let eval_feat = evaluate_candidate(&track, &title_feat);
+        assert!(eval_feat.accepted);
+        assert!(eval_feat.evidence.artist >= 0.95);
+    }
+
+    #[test]
+    fn guards_against_partial_artist_name_substring_collisions() {
+        assert!(!contains_whole_words("drake", "drakebell"));
+        assert!(contains_whole_words("drake", "drake bell"));
+
+        // Ensure a featured artist whose name is contained in the main artist
+        // isn't falsely double-credited from the title remainder alone.
+        let track = TrackIdentity {
+            track_id: "coltest".into(),
+            title: "Good Vibes".into(),
+            artist: "DJ Khalid, Khalid".into(),
+            artists: vec!["DJ Khalid".into(), "Khalid".into()],
+            primary_artist: "DJ Khalid".into(),
+            album: None,
+            duration: Some(180),
+            release_year: None,
+            explicit: None,
+            isrc: None,
+            thumbnail: None,
+        };
+        let cand_without_feat = sample_candidate("c1", "song", "Good Vibes", &["DJ Khalid"], Some(180));
+        let eval_without = evaluate_candidate(&track, &cand_without_feat);
+        assert!(eval_without.evidence.artist < 0.99);
+
+        let cand_with_feat = sample_candidate(
+            "c2",
+            "song",
+            "Good Vibes (feat. Khalid)",
+            &["DJ Khalid"],
+            Some(180),
+        );
+        let eval_with = evaluate_candidate(&track, &cand_with_feat);
+        assert!(eval_with.evidence.artist >= eval_without.evidence.artist);
     }
 }

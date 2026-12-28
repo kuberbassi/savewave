@@ -36,6 +36,138 @@ fn speed_eta_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"at\s+([^\s]+/s)\s+ETA\s+([0-9:]+)").unwrap())
 }
 
+pub const YTDLP_PROGRESS_PREFIX: &str = "savewave-progress:";
+pub const YTDLP_PROGRESS_TEMPLATE: &str = "download:savewave-progress:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s";
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ParsedYtDlpProgress {
+    pub percent: Option<f64>,
+    pub downloaded_bytes: Option<u64>,
+    pub total_bytes: Option<u64>,
+    pub speed: Option<String>,
+    pub eta: Option<String>,
+}
+
+fn parse_opt_u64(raw: &str) -> Option<u64> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("NA") || trimmed.eq_ignore_ascii_case("None") {
+        return None;
+    }
+    trimmed
+        .parse::<u64>()
+        .ok()
+        .or_else(|| trimmed.parse::<f64>().ok().filter(|v| *v >= 0.0).map(|v| v.round() as u64))
+}
+
+fn parse_opt_f64(raw: &str) -> Option<f64> {
+    let trimmed = raw.trim().trim_end_matches('%').trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("NA") || trimmed.eq_ignore_ascii_case("None") {
+        return None;
+    }
+    trimmed.parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0)
+}
+
+/// Parses structured `--progress-template` output first, falling back to legacy `[download] XX%` lines.
+pub fn parse_ytdlp_progress_line(line: &str) -> Option<ParsedYtDlpProgress> {
+    let trimmed = line.trim();
+    if let Some(payload) = trimmed.strip_prefix(YTDLP_PROGRESS_PREFIX) {
+        let mut parts = payload.split('|');
+        let pct_raw = parts.next().unwrap_or("");
+        let dl_raw = parts.next().unwrap_or("");
+        let total_raw = parts.next().unwrap_or("");
+        let est_raw = parts.next().unwrap_or("");
+        let speed_raw = parts.next().unwrap_or("");
+        let eta_raw = parts.next().unwrap_or("");
+
+        let downloaded_bytes = parse_opt_u64(dl_raw);
+        let total_bytes = parse_opt_u64(total_raw).or_else(|| parse_opt_u64(est_raw));
+        let percent = parse_opt_f64(pct_raw)
+            .or_else(|| match (downloaded_bytes, total_bytes) {
+                (Some(dl), Some(tot)) if tot > 0 => Some((dl as f64 / tot as f64) * 100.0),
+                _ => None,
+            })
+            .map(|p| p.clamp(0.0, 100.0));
+        let speed = parse_opt_f64(speed_raw).map(|bps| format_speed(bps.round() as u64));
+        let eta = parse_opt_f64(eta_raw).map(|sec| format_eta(sec.round() as u64));
+
+        if percent.is_none() && downloaded_bytes.is_none() && speed.is_none() && eta.is_none() {
+            return None;
+        }
+        return Some(ParsedYtDlpProgress {
+            percent,
+            downloaded_bytes,
+            total_bytes,
+            speed,
+            eta,
+        });
+    }
+
+    if let Some(caps) = progress_re().captures(trimmed) {
+        if let Ok(pct) = caps[1].parse::<f64>() {
+            let mut out = ParsedYtDlpProgress {
+                percent: Some(pct.clamp(0.0, 100.0)),
+                ..Default::default()
+            };
+            if let Some(se) = speed_eta_re().captures(trimmed) {
+                out.speed = Some(se[1].to_string());
+                out.eta = Some(se[2].to_string());
+            }
+            return Some(out);
+        }
+    }
+    None
+}
+
+/// Terminates a spawned child process and any subprocesses it launched (e.g. ffmpeg under yt-dlp).
+pub async fn kill_child_tree(child: &mut Child) {
+    #[cfg(target_os = "windows")]
+    if let Some(pid) = child.id() {
+        let mut kill_cmd = Command::new("taskkill");
+        kill_cmd
+            .creation_flags(CREATE_NO_WINDOW)
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let _ = kill_cmd.status().await;
+    }
+    let _ = child.kill().await;
+}
+
+/// Best-effort pre-download disk space check to avoid filling the target drive unexpectedly.
+#[cfg(target_os = "windows")]
+pub fn check_free_disk_space(dir: &Path, required_bytes: u64) -> Result<(), SavewaveError> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+    let mut path_wide: Vec<u16> = dir.as_os_str().encode_wide().collect();
+    path_wide.push(0);
+    let mut free_available: u64 = 0;
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            PCWSTR(path_wide.as_ptr()),
+            Some(&mut free_available),
+            None,
+            None,
+        )
+    };
+    if ok.is_ok() && free_available < required_bytes {
+        let free_mb = free_available / (1024 * 1024);
+        let req_mb = (required_bytes / (1024 * 1024)).max(1);
+        return Err(SavewaveError::new(
+            ErrorCode::DownloadFailed,
+            format!("Not enough free disk space ({free_mb} MiB free, need at least {req_mb} MiB)."),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn check_free_disk_space(_dir: &Path, _required_bytes: u64) -> Result<(), SavewaveError> {
+    Ok(())
+}
+
 pub struct ActiveJob {
     pub progress: DownloadProgress,
     pub child: Option<Child>,
@@ -45,7 +177,7 @@ pub struct ActiveJob {
 
 pub type JobStore = Arc<RwLock<HashMap<String, ActiveJob>>>;
 
-fn format_speed(bps: u64) -> String {
+pub(crate) fn format_speed(bps: u64) -> String {
     if bps >= 1_048_576 {
         format!("{:.1} MiB/s", bps as f64 / 1_048_576.0)
     } else if bps >= 1024 {
@@ -55,7 +187,7 @@ fn format_speed(bps: u64) -> String {
     }
 }
 
-fn format_eta(seconds: u64) -> String {
+pub(crate) fn format_eta(seconds: u64) -> String {
     let h = seconds / 3600;
     let m = (seconds % 3600) / 60;
     let s = seconds % 60;
@@ -222,9 +354,42 @@ mod update_schedule_tests {
         assert_eq!(format_eta(65), "01:05");
         assert_eq!(format_eta(3661), "01:01:01");
     }
+
+    #[test]
+    fn parses_structured_ytdlp_progress_template() {
+        let line = "savewave-progress: 42.3%|4230000|10000000|NA|2097152.5|14";
+        let parsed = super::parse_ytdlp_progress_line(line).unwrap();
+        assert_eq!(parsed.percent, Some(42.3));
+        assert_eq!(parsed.downloaded_bytes, Some(4_230_000));
+        assert_eq!(parsed.total_bytes, Some(10_000_000));
+        assert_eq!(parsed.speed.as_deref(), Some("2.0 MiB/s"));
+        assert_eq!(parsed.eta.as_deref(), Some("00:14"));
+    }
+
+    #[test]
+    fn parses_estimated_total_and_na_fields_gracefully() {
+        let line = "savewave-progress:NA|500|NA|1000|NA|NA";
+        let parsed = super::parse_ytdlp_progress_line(line).unwrap();
+        assert_eq!(parsed.percent, Some(50.0));
+        assert_eq!(parsed.total_bytes, Some(1000));
+        assert_eq!(parsed.speed, None);
+        assert_eq!(parsed.eta, None);
+        assert!(super::parse_ytdlp_progress_line("savewave-progress:NA|NA|NA|NA|NA|NA").is_none());
+    }
+
+    #[test]
+    fn falls_back_to_legacy_download_percent_line() {
+        let parsed = super::parse_ytdlp_progress_line(
+            "[download]  67.5% of   12.34MiB at  3.21MiB/s ETA 00:02",
+        )
+        .unwrap();
+        assert_eq!(parsed.percent, Some(67.5));
+        assert_eq!(parsed.speed.as_deref(), Some("3.21MiB/s"));
+        assert_eq!(parsed.eta.as_deref(), Some("00:02"));
+    }
 }
 
-fn new_command(program: &Path) -> Command {
+pub(crate) fn new_command(program: &Path) -> Command {
     let mut cmd = Command::new(program);
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);
@@ -246,6 +411,22 @@ pub async fn check_engine_status() -> EngineStatus {
         new_command(&ytdlp).arg("--version").output(),
         new_command(&ffmpeg).arg("-version").output(),
     );
+    let aria2_info = match crate::aria2::resolve_aria2_binary() {
+        Some(bin) => {
+            let out = new_command(&bin).arg("--version").kill_on_drop(true).output().await;
+            match out {
+                Ok(o) if o.status.success() => {
+                    let ver = String::from_utf8_lossy(&o.stdout)
+                        .lines()
+                        .next()
+                        .map(|s| s.trim().strip_prefix("aria2 version ").unwrap_or(s.trim()).to_string());
+                    (true, ver)
+                }
+                _ => (false, None),
+            }
+        }
+        None => (false, None),
+    };
 
     match (yt_out, ff_out) {
         (Ok(y), Ok(f)) if y.status.success() && f.status.success() => {
@@ -262,6 +443,8 @@ pub async fn check_engine_status() -> EngineStatus {
                 version: APP_VERSION.to_string(),
                 engine_version: Some(engine_version),
                 ffmpeg_version: Some(ffmpeg_version),
+                aria2_available: aria2_info.0,
+                aria2_version: aria2_info.1,
                 update_available: false,
                 error: None,
             }
@@ -272,6 +455,8 @@ pub async fn check_engine_status() -> EngineStatus {
             version: APP_VERSION.to_string(),
             engine_version: None,
             ffmpeg_version: None,
+            aria2_available: aria2_info.0,
+            aria2_version: aria2_info.1,
             update_available: false,
             error: Some("Bundled yt-dlp or FFmpeg binary not found.".to_string()),
         },
@@ -456,6 +641,7 @@ pub async fn start_download_job(
         .map_err(|_| SavewaveError::from_code(ErrorCode::DownloadFailed))?;
 
     let downloads_dir = dirs::download_dir().unwrap_or_else(std::env::temp_dir);
+    check_free_disk_space(&downloads_dir, 64 * 1024 * 1024)?;
 
     // Direct static media links (.mp4, .mp3, .png, .jpg, .webp, etc.) download natively via
     // multi-connection HTTP Range streaming with resume and SSRF redirect validation.
@@ -565,6 +751,8 @@ pub async fn start_download_job(
     }
     args.extend([
         "--newline".into(),
+        "--progress-template".into(),
+        YTDLP_PROGRESS_TEMPLATE.into(),
         "--continue".into(),
         "--socket-timeout".into(),
         policy.socket_timeout_seconds.to_string(),
@@ -607,6 +795,7 @@ pub async fn start_download_job(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        .kill_on_drop(true)
         .spawn()
         .map_err(|_| SavewaveError::from_code(ErrorCode::EngineUnavailable))?;
 
@@ -650,15 +839,23 @@ pub async fn start_download_job(
             if let Some(out) = stdout {
                 let mut reader = BufReader::new(out).lines();
                 while let Ok(Some(line)) = reader.next_line().await {
-                    if let Some(caps) = progress_re().captures(&line) {
-                        if let Ok(pct) = caps[1].parse::<f64>() {
-                            let mut guard = store_out.write().await;
-                            if let Some(job) = guard.get_mut(&jid_out) {
-                                job.progress.percent = Some(pct.min(100.0));
-                                if let Some(se) = speed_eta_re().captures(&line) {
-                                    job.progress.speed = Some(se[1].to_string());
-                                    job.progress.eta = Some(se[2].to_string());
-                                }
+                    if let Some(parsed) = parse_ytdlp_progress_line(&line) {
+                        let mut guard = store_out.write().await;
+                        if let Some(job) = guard.get_mut(&jid_out) {
+                            if let Some(pct) = parsed.percent {
+                                job.progress.percent = Some(pct);
+                            }
+                            if let Some(dl) = parsed.downloaded_bytes {
+                                job.progress.downloaded_bytes = Some(dl);
+                            }
+                            if let Some(tot) = parsed.total_bytes {
+                                job.progress.total_bytes = Some(tot);
+                            }
+                            if let Some(speed) = parsed.speed {
+                                job.progress.speed = Some(speed);
+                            }
+                            if let Some(eta) = parsed.eta {
+                                job.progress.eta = Some(eta);
                             }
                         }
                     }

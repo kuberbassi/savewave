@@ -1,15 +1,19 @@
+mod aria2;
 mod commands;
+mod queue_runtime;
 mod settings;
 mod sidecar;
 mod updater;
 mod webview_opt;
 
+use aria2::Aria2Manager;
 use commands::AppState;
+use queue_runtime::QueueManager;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tokio::sync::RwLock;
 
 static UPDATE_BUSY: AtomicBool = AtomicBool::new(false);
@@ -183,9 +187,22 @@ pub fn run() {
             let http = reqwest::Client::builder()
                 .build()
                 .unwrap_or_else(|_| reqwest::Client::new());
+            let downloads_dir = dirs::download_dir().unwrap_or_else(std::env::temp_dir);
+            let aria2 = Arc::new(Aria2Manager::new(
+                data_dir.clone(),
+                downloads_dir.clone(),
+                http.clone(),
+            ));
+            let queue = Arc::new(QueueManager::new(
+                data_dir.clone(),
+                downloads_dir,
+                Arc::clone(&aria2),
+            ));
 
             app.manage(AppState {
                 jobs: Arc::new(RwLock::new(HashMap::new())),
+                queue,
+                aria2,
                 app_data_dir: data_dir,
                 http,
                 settings: Mutex::new(loaded_settings),
@@ -281,7 +298,39 @@ pub fn run() {
             commands::open_downloads_folder,
             commands::authenticate_instagram,
             commands::install_windows_update,
+            commands::queue_list,
+            commands::queue_add_batch,
+            commands::queue_pause,
+            commands::queue_resume,
+            commands::queue_retry,
+            commands::queue_remove,
+            commands::queue_clear_completed,
+            commands::queue_get_aria2_status,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Savewave desktop");
+        .build(tauri::generate_context!())
+        .expect("error while building Savewave desktop")
+        .run(|app_handle, event| {
+            if let RunEvent::Exit = event {
+                if let Some(st) = app_handle.try_state::<AppState>() {
+                    let jobs = Arc::clone(&st.jobs);
+                    let queue = Arc::clone(&st.queue);
+                    let _ = tauri::async_runtime::block_on(async move {
+                        let mut children = Vec::new();
+                        {
+                            let mut guard = jobs.write().await;
+                            for job in guard.values_mut() {
+                                job.cancel.store(true, Ordering::SeqCst);
+                                if let Some(c) = job.child.take() {
+                                    children.push(c);
+                                }
+                            }
+                        }
+                        for mut child in children {
+                            sidecar::kill_child_tree(&mut child).await;
+                        }
+                        queue.shutdown_all().await;
+                    });
+                }
+            }
+        });
 }

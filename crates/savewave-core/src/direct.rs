@@ -577,6 +577,7 @@ async fn download_single_stream(
     part_path: &Path,
     known_total: Option<u64>,
     cancel: Arc<AtomicBool>,
+    pause_on_cancel: bool,
     progress_cb: Option<Arc<dyn Fn(DirectProgress) + Send + Sync>>,
 ) -> Result<u64, SavewaveError> {
     let mut resp = client
@@ -609,7 +610,9 @@ async fn download_single_stream(
     {
         if cancel.load(Ordering::SeqCst) {
             drop(file);
-            let _ = fs::remove_file(part_path);
+            if !pause_on_cancel {
+                let _ = fs::remove_file(part_path);
+            }
             return Err(SavewaveError::from_code(ErrorCode::Cancelled));
         }
         file.write_all(&chunk)
@@ -634,6 +637,8 @@ pub struct DirectDownloadConfig {
     pub segment_threshold_bytes: u64,
     pub timeout_secs: u64,
     pub user_agent: String,
+    /// When true, cancelling leaves `.savewave.part` and `.savewave.meta` intact for instant resume.
+    pub pause_on_cancel: bool,
 }
 
 impl DirectDownloadConfig {
@@ -646,6 +651,7 @@ impl DirectDownloadConfig {
             segment_threshold_bytes: SEGMENT_THRESHOLD_BYTES,
             timeout_secs: 180,
             user_agent: "Savewave/2.0".to_string(),
+            pause_on_cancel: false,
         }
     }
 }
@@ -801,7 +807,7 @@ async fn download_direct_inner(
         }
 
         if let Some(err) = first_err {
-            if err.code() == ErrorCode::Cancelled {
+            if err.code() == ErrorCode::Cancelled && !config.pause_on_cancel {
                 let _ = fs::remove_file(&part_path);
                 let _ = fs::remove_file(&meta_path);
             }
@@ -828,6 +834,7 @@ async fn download_direct_inner(
         &part_path,
         probe.content_length,
         cancel,
+        config.pause_on_cancel,
         progress_cb,
     )
     .await?;

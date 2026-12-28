@@ -1,26 +1,40 @@
+use crate::aria2::{Aria2Manager, Aria2Status};
+use crate::queue_runtime::QueueManager;
 use crate::settings::{self, AppSettings};
 use crate::sidecar::{
-    check_engine_status, instagram_cookie_path, resolve_media_with_sidecar, start_download_job,
-    JobStore,
+    check_engine_status, instagram_cookie_path, kill_child_tree, resolve_media_with_sidecar,
+    start_download_job, JobStore,
 };
 use crate::updater::{self, UpdateInfo};
 use savewave_core::models::{
     DownloadProgress, DownloadRequest, DownloadState, EngineStatus, MediaMode,
     PlatformCapabilities, PlatformType, ReleaseInfo, ResolvedMedia,
 };
+use savewave_core::queue::QueueStoreData;
 use savewave_core::updater::is_trusted_external_url;
+use serde::Serialize;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
 pub struct AppState {
     pub jobs: JobStore,
+    pub queue: Arc<QueueManager>,
+    pub aria2: Arc<Aria2Manager>,
     pub app_data_dir: PathBuf,
     pub http: reqwest::Client,
     pub settings: Mutex<AppSettings>,
     pub latest_update: Mutex<Option<UpdateInfo>>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueBatchResult {
+    pub queue: QueueStoreData,
+    pub added: usize,
+    pub rejected: Vec<String>,
 }
 
 #[tauri::command]
@@ -155,7 +169,7 @@ pub async fn cancel_download(
     job.progress.state = DownloadState::Cancelled;
     job.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
     if let Some(mut child) = job.child.take() {
-        let _ = child.kill().await;
+        kill_child_tree(&mut child).await;
     }
     let temp_dir = job.temp_dir.clone();
     drop(guard);
@@ -258,6 +272,78 @@ pub async fn authenticate_instagram(app: AppHandle) -> Result<bool, String> {
 
     let _ = window.close();
     Ok(false)
+}
+
+#[tauri::command]
+pub async fn queue_list(state: State<'_, AppState>) -> Result<QueueStoreData, String> {
+    Ok(state.queue.snapshot().await)
+}
+
+#[tauri::command]
+pub async fn queue_add_batch(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    raw_urls: String,
+    mode: Option<MediaMode>,
+) -> Result<QueueBatchResult, String> {
+    let (queue, added, rejected) = state
+        .queue
+        .add_batch(&app, &raw_urls, mode.unwrap_or(MediaMode::Video))
+        .await?;
+    Ok(QueueBatchResult {
+        queue,
+        added,
+        rejected,
+    })
+}
+
+#[tauri::command]
+pub async fn queue_pause(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<QueueStoreData, String> {
+    state.queue.pause(&app, &id).await
+}
+
+#[tauri::command]
+pub async fn queue_resume(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<QueueStoreData, String> {
+    state.queue.resume(&app, &id).await
+}
+
+#[tauri::command]
+pub async fn queue_retry(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<QueueStoreData, String> {
+    state.queue.retry(&app, &id).await
+}
+
+#[tauri::command]
+pub async fn queue_remove(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<QueueStoreData, String> {
+    state.queue.remove(&app, &id).await
+}
+
+#[tauri::command]
+pub async fn queue_clear_completed(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<QueueStoreData, String> {
+    Ok(state.queue.clear_completed(&app).await)
+}
+
+#[tauri::command]
+pub async fn queue_get_aria2_status(state: State<'_, AppState>) -> Result<Aria2Status, String> {
+    Ok(state.aria2.status().await)
 }
 
 #[tauri::command]

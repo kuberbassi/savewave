@@ -41,15 +41,23 @@ fn duration_re() -> &'static Regex {
 
 fn plays_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?i)^\d[\d,.]*\s*(?:[KMB]\s*)?(?:plays|views)?$").unwrap())
+    RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)^\d[\d,.]*\s*(?:[KMB]\s*)?(?:(?:Tsd|Mio|Mrd)\.?\s*)?(?:plays|views|wiedergaben?|reproducciones|vues)?$",
+        )
+        .unwrap()
+    })
 }
 
-fn http_client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs(8))
-        .user_agent(USER_AGENT)
-        .build()
-        .expect("reqwest client")
+fn http_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(8))
+            .user_agent(USER_AGENT)
+            .build()
+            .expect("reqwest client")
+    })
 }
 
 async fn bootstrap(force: bool) -> Option<YtmSession> {
@@ -322,6 +330,6 @@ pub fn parse_youtube_music_results(payload: &Value, filter: &str) -> Vec<MatchCa
         .into_iter()
         .filter_map(|r| parse_renderer(r, result_type))
         .filter(|c| seen.insert(c.video_id.clone()))
-        .take(20)
+        .take(30)
         .collect()
 }

@@ -75,13 +75,20 @@ export function parseDownloadProgress(value: unknown): DownloadProgress {
     }
     return candidate;
   };
+  const numberOrString = (field: string) => {
+    const candidate = input[field];
+    if (candidate === undefined || candidate === null) return undefined;
+    if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate >= 0) return candidate;
+    if (typeof candidate === 'string' && candidate.length <= 64) return candidate;
+    throw new MediaEngineError('PROCESSING_FAILED');
+  };
   return {
     ...base,
     percent: number('percent', 0, 100),
     downloadedBytes: number('downloadedBytes'),
     totalBytes: number('totalBytes'),
-    speed: number('speed'),
-    eta: number('eta'),
+    speed: numberOrString('speed'),
+    eta: numberOrString('eta'),
     filename: boundedString(input.filename, 260, false),
     filenames: input.filenames === undefined ? undefined : (() => {
       if (!Array.isArray(input.filenames) || input.filenames.length < 1 || input.filenames.length > 20) throw new MediaEngineError('PROCESSING_FAILED');
@@ -95,7 +102,7 @@ export function parseDownloadProgress(value: unknown): DownloadProgress {
 export function parseEngineStatus(value: unknown): EngineStatus {
   const input = record(value);
   if (typeof input.available !== 'boolean') throw new MediaEngineError('PROCESSING_FAILED');
-  for (const flag of ['initializing', 'updateAvailable']) {
+  for (const flag of ['initializing', 'aria2Available', 'updateAvailable']) {
     if (input[flag] !== undefined && typeof input[flag] !== 'boolean') throw new MediaEngineError('PROCESSING_FAILED');
   }
   return {
@@ -104,6 +111,8 @@ export function parseEngineStatus(value: unknown): EngineStatus {
     version: boundedString(input.version, 64) as string,
     engineVersion: boundedString(input.engineVersion, 128, false),
     ffmpegVersion: boundedString(input.ffmpegVersion, 256, false),
+    aria2Available: input.aria2Available as boolean | undefined,
+    aria2Version: boundedString(input.aria2Version, 64, false),
     updateAvailable: input.updateAvailable as boolean | undefined,
     error: boundedString(input.error, 256, false),
   };
@@ -129,7 +138,6 @@ export function parseCapabilities(value: unknown): PlatformCapabilities {
 export function parseReleaseInfo(value: unknown): ReleaseInfo | null {
   if (value === null || value === undefined) return null;
   const input = record(value);
-  if (Object.keys(input).length === 0) return null;
   if (Object.keys(input).length === 0) return null;
   if (typeof input.updateAvailable !== 'boolean') throw new MediaEngineError('PROCESSING_FAILED');
   return {

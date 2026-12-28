@@ -1,5 +1,5 @@
 import type { MediaEngine } from './types';
-import type { DesktopSettings, DesktopUpdateInfo, DownloadRequest, MediaMode } from '../media/types';
+import type { Aria2Status, DesktopSettings, DesktopUpdateInfo, DownloadRequest, MediaMode, QueueBatchResult, QueueStoreData } from '../media/types';
 import { isUnavailableSource, detectSource } from '../sources/detectSource';
 import { MediaEngineError } from '../media/errors';
 import {
@@ -126,5 +126,29 @@ export class TauriMediaEngine implements MediaEngine {
     const listen = window.__TAURI__?.event?.listen;
     if (!listen) return () => {};
     return listen<T>(eventName, (ev) => handler(ev.payload));
+  }
+  async queueList(): Promise<QueueStoreData> {
+    return invokeTauri<QueueStoreData>('queue_list');
+  }
+  async queueAddBatch(rawUrls: string, mode: MediaMode = 'video'): Promise<QueueBatchResult> {
+    return invokeTauri<QueueBatchResult>('queue_add_batch', { rawUrls, mode });
+  }
+  async queuePause(id: string): Promise<QueueStoreData> {
+    return invokeTauri<QueueStoreData>('queue_pause', { id });
+  }
+  async queueResume(id: string): Promise<QueueStoreData> {
+    return invokeTauri<QueueStoreData>('queue_resume', { id });
+  }
+  async queueRetry(id: string): Promise<QueueStoreData> {
+    return invokeTauri<QueueStoreData>('queue_retry', { id });
+  }
+  async queueRemove(id: string): Promise<QueueStoreData> {
+    return invokeTauri<QueueStoreData>('queue_remove', { id });
+  }
+  async queueClearCompleted(): Promise<QueueStoreData> {
+    return invokeTauri<QueueStoreData>('queue_clear_completed');
+  }
+  async queueGetAria2Status(): Promise<Aria2Status> {
+    return invokeTauri<Aria2Status>('queue_get_aria2_status');
   }
 }

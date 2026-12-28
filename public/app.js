@@ -281,6 +281,15 @@ const SavewaveApp = () => {
   const [resolvedInput, setResolvedInput] = useState(null);
   const [clientHistory, setClientHistory] = useState([]);
   const [visibleHistoryCount, setVisibleHistoryCount] = useState(HISTORY_PAGE_SIZE);
+  const [queueData, setQueueData] = useState({
+    version: 1,
+    maxConcurrent: 2,
+    items: []
+  });
+  const [batchInput, setBatchInput] = useState('');
+  const [batchMode, setBatchMode] = useState('video');
+  const [queueBusy, setQueueBusy] = useState(false);
+  const [aria2Status, setAria2Status] = useState(null);
   const engineRef = useRef(window.SavewaveCore.createMediaEngine());
   const [engineStatus, setEngineStatus] = useState({
     state: 'checking',
@@ -366,6 +375,12 @@ const SavewaveApp = () => {
       engine.getCachedUpdate?.().then(cached => {
         if (cached) setUpdateInfo(cached);
       }).catch(() => {});
+      engine.queueList?.().then(q => {
+        if (q) setQueueData(q);
+      }).catch(() => {});
+      engine.queueGetAria2Status?.().then(st => {
+        if (st) setAria2Status(st);
+      }).catch(() => {});
       const addListener = (eventName, cb) => {
         if (!engine.listenEvent) return;
         engine.listenEvent(eventName, cb).then(unlisten => {
@@ -374,6 +389,9 @@ const SavewaveApp = () => {
       };
       addListener('settings-changed', next => {
         if (next) setDesktopSettings(next);
+      });
+      addListener('queue-updated', next => {
+        if (next && Array.isArray(next.items)) setQueueData(next);
       });
       addListener('update-checking', active => {
         setUpdatingYtDlp(Boolean(active));
@@ -523,12 +541,57 @@ const SavewaveApp = () => {
   const navigateToTab = tabName => {
     setActiveTab(tabName);
     if (tabName === 'history') setVisibleHistoryCount(HISTORY_PAGE_SIZE);
+    if (tabName === 'queue') {
+      engineRef.current.queueList?.().then(q => {
+        if (q) setQueueData(q);
+      }).catch(() => {});
+      engineRef.current.queueGetAria2Status?.().then(st => {
+        if (st) setAria2Status(st);
+      }).catch(() => {});
+    }
     if (tabName === 'privacy') checkEngine(true);
     if (mainContentRef.current) {
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       mainContentRef.current.scrollIntoView({
         behavior: reducedMotion ? 'auto' : 'smooth'
       });
+    }
+  };
+  const activeQueueCount = queueData.items.filter(item => item.state === 'queued' || item.state === 'active' || item.state === 'verifying').length;
+  const formatBytes = bytes => {
+    if (!Number.isFinite(bytes) || bytes <= 0) return null;
+    if (bytes >= 1073741824) return `${(bytes / 1073741824).toFixed(2)} GiB`;
+    if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(1)} MiB`;
+    if (bytes >= 1024) return `${Math.round(bytes / 1024)} KiB`;
+    return `${bytes} B`;
+  };
+  const handleQueueAddBatch = async e => {
+    if (e) e.preventDefault();
+    const engine = engineRef.current;
+    if (!engine?.queueAddBatch || !batchInput.trim() || queueBusy) return;
+    setQueueBusy(true);
+    try {
+      const res = await engine.queueAddBatch(batchInput, batchMode);
+      if (res?.queue) setQueueData(res.queue);
+      if (res?.added > 0) setBatchInput('');
+      if (res?.rejected?.length) {
+        showAlert(`Added ${res.added} link(s). Skipped ${res.rejected.length} unsupported or invalid item(s).`, 'QUEUE');
+      }
+    } catch (err) {
+      showAlert(err?.message || 'Could not add links to the queue.', 'QUEUE');
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+  const runQueueAction = async (action, id) => {
+    const engine = engineRef.current;
+    const fn = action === 'pause' ? engine.queuePause : action === 'resume' ? engine.queueResume : action === 'retry' ? engine.queueRetry : action === 'remove' ? engine.queueRemove : action === 'clear' ? engine.queueClearCompleted : null;
+    if (!fn) return;
+    try {
+      const next = id !== undefined ? await fn.call(engine, id) : await fn.call(engine);
+      if (next && Array.isArray(next.items)) setQueueData(next);
+    } catch (err) {
+      showAlert(err?.message || 'Queue action failed.', 'QUEUE');
     }
   };
   const showAlert = (message, title = 'SYSTEM NOTICE') => {
@@ -930,7 +993,10 @@ const SavewaveApp = () => {
   }, /*#__PURE__*/React.createElement("button", {
     onClick: () => navigateToTab('downloader'),
     className: `nav-link-item ${activeTab === 'downloader' ? 'active-nav text-black' : ''}`
-  }, "Downloader"), /*#__PURE__*/React.createElement("button", {
+  }, "Downloader"), engineStatus.platform === 'desktop' && /*#__PURE__*/React.createElement("button", {
+    onClick: () => navigateToTab('queue'),
+    className: `nav-link-item ${activeTab === 'queue' ? 'active-nav text-black' : ''}`
+  }, "Queue", activeQueueCount > 0 ? ` (${activeQueueCount})` : ''), /*#__PURE__*/React.createElement("button", {
     onClick: () => navigateToTab('history'),
     className: `nav-link-item ${activeTab === 'history' ? 'active-nav text-black' : ''}`
   }, "Local History"), /*#__PURE__*/React.createElement("button", {
@@ -939,13 +1005,13 @@ const SavewaveApp = () => {
   }, "Privacy"))), /*#__PURE__*/React.createElement("div", {
     className: "mobile-tabs relative z-20 md:hidden",
     "aria-label": "Application sections"
-  }, ['downloader', 'history', 'privacy'].map(tab => /*#__PURE__*/React.createElement("button", {
+  }, (engineStatus.platform === 'desktop' ? ['downloader', 'queue', 'history', 'privacy'] : ['downloader', 'history', 'privacy']).map(tab => /*#__PURE__*/React.createElement("button", {
     key: tab,
     type: "button",
     onClick: () => navigateToTab(tab),
     className: activeTab === tab ? 'is-active' : '',
     "aria-current": activeTab === tab ? 'page' : undefined
-  }, tab === 'history' ? 'History' : tab.charAt(0).toUpperCase() + tab.slice(1)))), activeTab === 'downloader' && /*#__PURE__*/React.createElement("div", {
+  }, tab === 'history' ? 'History' : tab === 'queue' ? `Queue${activeQueueCount > 0 ? ` (${activeQueueCount})` : ''}` : tab.charAt(0).toUpperCase() + tab.slice(1)))), activeTab === 'downloader' && /*#__PURE__*/React.createElement("div", {
     className: "app-hero relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-9 md:pt-12 pb-10 md:pb-12 w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center"
   }, /*#__PURE__*/React.createElement("div", {
     className: "lg:col-span-6 flex flex-col justify-center"
@@ -1092,7 +1158,112 @@ const SavewaveApp = () => {
     type: "button",
     className: "download-cancel",
     onClick: cancelDownload
-  }, "CANCEL")))))), activeTab === 'history' && /*#__PURE__*/React.createElement(RigCard, null, /*#__PURE__*/React.createElement("div", {
+  }, "CANCEL")))))), activeTab === 'queue' && engineStatus.platform === 'desktop' && /*#__PURE__*/React.createElement(RigCard, null, /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-5"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", {
+    className: "font-mono text-xs uppercase tracking-widest text-zinc-400 font-semibold"
+  }, "PERSISTENT DOWNLOAD QUEUE"), /*#__PURE__*/React.createElement("small", {
+    className: "text-[11px] text-zinc-500 font-mono"
+  }, "Crash-safe • Up to ", queueData.maxConcurrent || 2, " concurrent • Direct 6x, yt-dlp, aria2")), /*#__PURE__*/React.createElement("div", {
+    className: "flex items-center gap-2"
+  }, queueData.items.some(i => i.state === 'done' || i.state === 'cancelled') && /*#__PURE__*/React.createElement(RigButton, {
+    variant: "outline",
+    className: "py-2 px-4 text-[10px]",
+    onClick: () => runQueueAction('clear')
+  }, "CLEAR DONE"), /*#__PURE__*/React.createElement(RigButton, {
+    variant: "outline",
+    className: "py-2 px-4 text-[10px]",
+    onClick: () => engineRef.current?.openDownloadsFolder?.().catch(() => {})
+  }, "OPEN FOLDER"))), aria2Status && /*#__PURE__*/React.createElement("div", {
+    className: "mb-4 px-3 py-2 bg-[#0d0d0e] border border-white/10 font-mono text-[10px] flex flex-wrap items-center justify-between gap-2"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: aria2Status.available ? 'text-emerald-400' : 'text-zinc-400'
+  }, "ARIA2 SIDECAR: ", aria2Status.available ? `READY${aria2Status.version ? ` v${aria2Status.version}` : ''}` : 'OPTIONAL (NOT INSTALLED)'), !aria2Status.available && /*#__PURE__*/React.createElement("span", {
+    className: "text-zinc-500"
+  }, "For magnet/.torrent links: winget install aria2.aria2")), /*#__PURE__*/React.createElement("form", {
+    onSubmit: handleQueueAddBatch,
+    className: "mb-6"
+  }, /*#__PURE__*/React.createElement("textarea", {
+    value: batchInput,
+    onChange: e => setBatchInput(e.target.value),
+    rows: 3,
+    placeholder: "Paste one or more links (one per line) — YouTube, Spotify, Reels, direct files, .m3u8, or magnet: links",
+    "aria-label": "Batch download links",
+    className: "w-full bg-[#0d0d0e] border border-white/15 p-3 font-mono text-xs text-white placeholder-zinc-500 outline-none focus:border-[#e03d27] resize-y"
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-3"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "inline-flex bg-[#0d0d0e] p-1 border border-white/10 font-mono text-[10px] uppercase"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setBatchMode('video'),
+    className: `px-3 py-1.5 cursor-pointer ${batchMode === 'video' ? 'bg-[#e03d27] text-white font-bold' : 'text-zinc-400 hover:text-white'}`
+  }, "Video"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setBatchMode('audio'),
+    className: `px-3 py-1.5 cursor-pointer ${batchMode === 'audio' ? 'bg-[#e03d27] text-white font-bold' : 'text-zinc-400 hover:text-white'}`
+  }, "Audio")), /*#__PURE__*/React.createElement(RigButton, {
+    variant: "red",
+    type: "submit",
+    disabled: queueBusy || !batchInput.trim(),
+    className: "py-2.5 px-6 text-[11px]"
+  }, queueBusy ? 'ADDING...' : 'ADD TO QUEUE'))), queueData.items.length === 0 ? /*#__PURE__*/React.createElement("p", {
+    className: "font-mono text-xs text-zinc-600"
+  }, "Queue is empty. Paste links above to start batch downloading.") : /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-col gap-3"
+  }, queueData.items.map(item => {
+    const pct = Number.isFinite(item.percent) ? Math.round(item.percent) : null;
+    const dlLabel = formatBytes(item.downloadedBytes);
+    const totLabel = formatBytes(item.totalBytes);
+    const stateColor = item.state === 'done' ? 'text-emerald-400' : item.state === 'active' || item.state === 'verifying' ? 'text-[#e03d27]' : item.state === 'error' ? 'text-red-400' : item.state === 'paused' ? 'text-amber-400' : 'text-zinc-400';
+    const engineLabel = item.engine === 'direct' ? 'DIRECT 6X' : item.engine === 'aria2' ? 'ARIA2' : 'YT-DLP';
+    return /*#__PURE__*/React.createElement("div", {
+      key: item.id,
+      className: "bg-[#0d0d0e] border border-white/10 p-4 flex flex-col gap-2.5"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "min-w-0 flex-1"
+    }, /*#__PURE__*/React.createElement("h4", {
+      className: "text-xs font-medium text-white truncate"
+    }, item.title), /*#__PURE__*/React.createElement("div", {
+      className: "font-mono text-[10px] text-zinc-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "text-zinc-300"
+    }, engineLabel), /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("span", {
+      className: stateColor
+    }, item.state.toUpperCase()), pct !== null && (item.state === 'active' || item.state === 'paused') && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("span", null, pct, "%")), (dlLabel || totLabel) && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("span", null, dlLabel || '0 B', totLabel ? ` / ${totLabel}` : '')), item.speed && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("span", null, item.speed)), item.eta && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("span", null, "•"), /*#__PURE__*/React.createElement("span", null, "ETA ", item.eta)))), /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center gap-1.5 shrink-0 font-mono text-[10px]"
+    }, (item.state === 'active' || item.state === 'queued') && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => runQueueAction('pause', item.id),
+      className: "px-2.5 py-1 border border-white/20 text-zinc-200 hover:bg-white/10 cursor-pointer"
+    }, "PAUSE"), item.state === 'paused' && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => runQueueAction('resume', item.id),
+      className: "px-2.5 py-1 border border-[#e03d27]/60 text-[#e03d27] hover:bg-[#e03d27]/15 cursor-pointer"
+    }, "RESUME"), (item.state === 'error' || item.state === 'cancelled') && /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => runQueueAction('retry', item.id),
+      className: "px-2.5 py-1 border border-[#e03d27]/60 text-[#e03d27] hover:bg-[#e03d27]/15 cursor-pointer"
+    }, "RETRY"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => runQueueAction('remove', item.id),
+      className: "px-2.5 py-1 border border-white/15 text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+    }, "REMOVE"))), (item.state === 'active' || item.state === 'paused') && pct !== null && /*#__PURE__*/React.createElement("div", {
+      className: "slim-progress",
+      role: "progressbar",
+      "aria-valuemin": "0",
+      "aria-valuemax": "100",
+      "aria-valuenow": pct
+    }, /*#__PURE__*/React.createElement("span", {
+      style: {
+        width: `${pct}%`
+      }
+    })), item.errorMessage && /*#__PURE__*/React.createElement("p", {
+      className: "font-mono text-[10px] text-red-400"
+    }, item.errorMessage));
+  }))), activeTab === 'history' && /*#__PURE__*/React.createElement(RigCard, null, /*#__PURE__*/React.createElement("div", {
     className: "flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-6"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", {
     className: "font-mono text-xs uppercase tracking-widest text-zinc-400 font-semibold"

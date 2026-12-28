@@ -25,6 +25,27 @@ pub fn is_stream_manifest_url(value: &str) -> bool {
     stream_manifest_re().is_match(url.path())
 }
 
+pub fn is_magnet_url(value: &str) -> bool {
+    let trimmed = value.trim();
+    if trimmed.len() > 4096 {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    lower.starts_with("magnet:?")
+        && (lower.contains("xt=urn:btih:") || lower.contains("xt=urn:btmh:"))
+}
+
+pub fn is_torrent_url(value: &str) -> bool {
+    let Some(url) = normalize_url(value) else {
+        return false;
+    };
+    url.path().to_ascii_lowercase().ends_with(".torrent")
+}
+
+pub fn is_aria2_link(value: &str) -> bool {
+    is_magnet_url(value) || is_torrent_url(value)
+}
+
 fn yt_shorts_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"^/shorts/([A-Za-z0-9_-]{11})/?$").unwrap())
@@ -208,5 +229,18 @@ mod tests {
         assert!(validate_public_url("http://[::ffff:127.0.0.1]/a.mp4").is_err());
         assert!(validate_public_url("file:///C:/Windows/win.ini").is_err());
         assert!(validate_public_url("https://open.spotify.com/track/1EwIdgeVfiXTIDfFHpgqfI").is_ok());
+    }
+
+    #[test]
+    fn detects_magnet_and_torrent_links() {
+        assert!(is_magnet_url("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Sample"));
+        assert!(is_magnet_url("MAGNET:?dn=Test&xt=urn:btmh:1220abcdef"));
+        assert!(!is_magnet_url("magnet:?dn=NoHash"));
+        assert!(!is_magnet_url("https://example.com/magnet"));
+        assert!(is_torrent_url("https://releases.ubuntu.com/ubuntu-24.04.torrent?mirror=1"));
+        assert!(!is_torrent_url("file:///C:/temp/sample.torrent"));
+        assert!(is_aria2_link("magnet:?xt=urn:btih:abcdef"));
+        assert!(is_aria2_link("https://example.com/archive.torrent"));
+        assert!(!is_aria2_link("https://example.com/video.mp4"));
     }
 }

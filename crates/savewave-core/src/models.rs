@@ -226,6 +226,10 @@ pub struct EngineStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ffmpeg_version: Option<String>,
     #[serde(default)]
+    pub aria2_available: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aria2_version: Option<String>,
+    #[serde(default)]
     pub update_available: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,

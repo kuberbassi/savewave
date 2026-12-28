@@ -6,6 +6,19 @@ export function isStreamManifestUrl(value: string): boolean {
   const url = normalizeUrl(value);
   return url ? streamManifestExtensions.test(url.pathname) : false;
 }
+export function isMagnetUrl(value: string): boolean {
+  const trimmed = String(value || '').trim();
+  if (!trimmed || trimmed.length > 4096) return false;
+  const lower = trimmed.toLowerCase();
+  return lower.startsWith('magnet:?') && (lower.includes('xt=urn:btih:') || lower.includes('xt=urn:btmh:'));
+}
+export function isTorrentUrl(value: string): boolean {
+  const url = normalizeUrl(value);
+  return url ? url.pathname.toLowerCase().endsWith('.torrent') : false;
+}
+export function isAria2Link(value: string): boolean {
+  return isMagnetUrl(value) || isTorrentUrl(value);
+}
 export function normalizeUrl(value: string): URL | null {
   try { const parsed = new URL(String(value || '').trim()); return ['http:', 'https:'].includes(parsed.protocol) ? parsed : null; } catch { return null; }
 }

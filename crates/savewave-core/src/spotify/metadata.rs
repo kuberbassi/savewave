@@ -8,8 +8,24 @@ use std::time::Duration;
 fn track_id_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"(?:open\.spotify\.com/(?:intl-[a-zA-Z-]+/)?track/|spotify:track:)([A-Za-z0-9]{22})")
+        Regex::new(r"(?:open\.spotify\.com/(?:embed/|intl-[a-zA-Z-]+/)*track/|spotify:track:)([A-Za-z0-9]{22})")
             .unwrap()
+    })
+}
+
+fn split_artists_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?i),|&|\bfeat\.?\b|\bft\.?\b").unwrap())
+}
+
+fn http_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(8))
+            .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Savewave/2.0")
+            .build()
+            .expect("spotify metadata reqwest client")
     })
 }
 
@@ -194,13 +210,9 @@ async fn resolve_short_link(client: &reqwest::Client, url: &str) -> String {
 }
 
 pub async fn get_spotify_metadata(input_url: &str) -> Result<TrackIdentity, SavewaveError> {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(8))
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Savewave/2.0")
-        .build()
-        .map_err(|_| SavewaveError::from_code(ErrorCode::NetworkError))?;
+    let client = http_client();
 
-    let resolved_url = resolve_short_link(&client, input_url).await;
+    let resolved_url = resolve_short_link(client, input_url).await;
     let track_id = parse_track_id(&resolved_url).ok_or_else(|| {
         SavewaveError::new(
             ErrorCode::InvalidUrl,
@@ -307,8 +319,8 @@ pub async fn get_spotify_metadata(input_url: &str) -> Result<TrackIdentity, Save
 }
 
 fn split_artists(raw: &str) -> Vec<String> {
-    let re = Regex::new(r"(?i),|&|\bfeat\.?\b|\bft\.?\b").unwrap();
-    re.split(raw)
+    split_artists_re()
+        .split(raw)
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect()
@@ -330,6 +342,10 @@ mod tests {
         );
         assert_eq!(
             parse_track_id("spotify:track:1EwIdgeVfiXTIDfFHpgqfI"),
+            Some("1EwIdgeVfiXTIDfFHpgqfI".to_string())
+        );
+        assert_eq!(
+            parse_track_id("https://open.spotify.com/embed/track/1EwIdgeVfiXTIDfFHpgqfI"),
             Some("1EwIdgeVfiXTIDfFHpgqfI".to_string())
         );
     }

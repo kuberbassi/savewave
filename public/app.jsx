@@ -201,6 +201,11 @@ const SavewaveApp = () => {
   const [resolvedInput, setResolvedInput] = useState(null);
   const [clientHistory, setClientHistory] = useState([]);
   const [visibleHistoryCount, setVisibleHistoryCount] = useState(HISTORY_PAGE_SIZE);
+  const [queueData, setQueueData] = useState({ version: 1, maxConcurrent: 2, items: [] });
+  const [batchInput, setBatchInput] = useState('');
+  const [batchMode, setBatchMode] = useState('video');
+  const [queueBusy, setQueueBusy] = useState(false);
+  const [aria2Status, setAria2Status] = useState(null);
   const engineRef = useRef(window.SavewaveCore.createMediaEngine());
   const [engineStatus, setEngineStatus] = useState({ state: 'checking', platform: 'web', version: null });
   const updateCheckInFlightRef = useRef(false);
@@ -262,6 +267,8 @@ const SavewaveApp = () => {
       engine.getAppVersion().then((v) => { if (v) setAppVersion(v); }).catch(() => {});
       engine.getSettings?.().then((s) => { if (s) setDesktopSettings(s); }).catch(() => {});
       engine.getCachedUpdate?.().then((cached) => { if (cached) setUpdateInfo(cached); }).catch(() => {});
+      engine.queueList?.().then((q) => { if (q) setQueueData(q); }).catch(() => {});
+      engine.queueGetAria2Status?.().then((st) => { if (st) setAria2Status(st); }).catch(() => {});
 
       const addListener = (eventName, cb) => {
         if (!engine.listenEvent) return;
@@ -272,6 +279,9 @@ const SavewaveApp = () => {
 
       addListener('settings-changed', (next) => {
         if (next) setDesktopSettings(next);
+      });
+      addListener('queue-updated', (next) => {
+        if (next && Array.isArray(next.items)) setQueueData(next);
       });
       addListener('update-checking', (active) => {
         setUpdatingYtDlp(Boolean(active));
@@ -409,10 +419,60 @@ const SavewaveApp = () => {
   const navigateToTab = (tabName) => {
     setActiveTab(tabName);
     if (tabName === 'history') setVisibleHistoryCount(HISTORY_PAGE_SIZE);
+    if (tabName === 'queue') {
+      engineRef.current.queueList?.().then((q) => { if (q) setQueueData(q); }).catch(() => {});
+      engineRef.current.queueGetAria2Status?.().then((st) => { if (st) setAria2Status(st); }).catch(() => {});
+    }
     if (tabName === 'privacy') checkEngine(true);
     if (mainContentRef.current) {
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       mainContentRef.current.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+    }
+  };
+
+  const activeQueueCount = queueData.items.filter((item) => item.state === 'queued' || item.state === 'active' || item.state === 'verifying').length;
+
+  const formatBytes = (bytes) => {
+    if (!Number.isFinite(bytes) || bytes <= 0) return null;
+    if (bytes >= 1073741824) return `${(bytes / 1073741824).toFixed(2)} GiB`;
+    if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(1)} MiB`;
+    if (bytes >= 1024) return `${Math.round(bytes / 1024)} KiB`;
+    return `${bytes} B`;
+  };
+
+  const handleQueueAddBatch = async (e) => {
+    if (e) e.preventDefault();
+    const engine = engineRef.current;
+    if (!engine?.queueAddBatch || !batchInput.trim() || queueBusy) return;
+    setQueueBusy(true);
+    try {
+      const res = await engine.queueAddBatch(batchInput, batchMode);
+      if (res?.queue) setQueueData(res.queue);
+      if (res?.added > 0) setBatchInput('');
+      if (res?.rejected?.length) {
+        showAlert(`Added ${res.added} link(s). Skipped ${res.rejected.length} unsupported or invalid item(s).`, 'QUEUE');
+      }
+    } catch (err) {
+      showAlert(err?.message || 'Could not add links to the queue.', 'QUEUE');
+    } finally {
+      setQueueBusy(false);
+    }
+  };
+
+  const runQueueAction = async (action, id) => {
+    const engine = engineRef.current;
+    const fn = action === 'pause' ? engine.queuePause
+      : action === 'resume' ? engine.queueResume
+      : action === 'retry' ? engine.queueRetry
+      : action === 'remove' ? engine.queueRemove
+      : action === 'clear' ? engine.queueClearCompleted
+      : null;
+    if (!fn) return;
+    try {
+      const next = id !== undefined ? await fn.call(engine, id) : await fn.call(engine);
+      if (next && Array.isArray(next.items)) setQueueData(next);
+    } catch (err) {
+      showAlert(err?.message || 'Queue action failed.', 'QUEUE');
     }
   };
 
@@ -752,6 +812,11 @@ const SavewaveApp = () => {
 
         <div className="hidden md:flex items-center gap-8 font-mono text-xs uppercase tracking-widest text-black/80 font-semibold">
           <button onClick={() => navigateToTab('downloader')} className={`nav-link-item ${activeTab === 'downloader' ? 'active-nav text-black' : ''}`}>Downloader</button>
+          {engineStatus.platform === 'desktop' && (
+            <button onClick={() => navigateToTab('queue')} className={`nav-link-item ${activeTab === 'queue' ? 'active-nav text-black' : ''}`}>
+              Queue{activeQueueCount > 0 ? ` (${activeQueueCount})` : ''}
+            </button>
+          )}
           <button onClick={() => navigateToTab('history')} className={`nav-link-item ${activeTab === 'history' ? 'active-nav text-black' : ''}`}>Local History</button>
           <button onClick={() => navigateToTab('privacy')} className={`nav-link-item ${activeTab === 'privacy' ? 'active-nav text-black' : ''}`}>Privacy</button>
         </div>
@@ -759,9 +824,9 @@ const SavewaveApp = () => {
       </nav>
 
       <div className="mobile-tabs relative z-20 md:hidden" aria-label="Application sections">
-        {['downloader', 'history', 'privacy'].map((tab) => (
+        {(engineStatus.platform === 'desktop' ? ['downloader', 'queue', 'history', 'privacy'] : ['downloader', 'history', 'privacy']).map((tab) => (
           <button key={tab} type="button" onClick={() => navigateToTab(tab)} className={activeTab === tab ? 'is-active' : ''} aria-current={activeTab === tab ? 'page' : undefined}>
-            {tab === 'history' ? 'History' : tab.charAt(0).toUpperCase() + tab.slice(1)}
+            {tab === 'history' ? 'History' : tab === 'queue' ? `Queue${activeQueueCount > 0 ? ` (${activeQueueCount})` : ''}` : tab.charAt(0).toUpperCase() + tab.slice(1)}
           </button>
         ))}
       </div>
@@ -947,6 +1012,117 @@ const SavewaveApp = () => {
                       )}
                     </div>
                   </div>
+                </div>
+              )}
+            </RigCard>
+          )}
+
+          {/* TAB: BATCH QUEUE (DESKTOP) */}
+          {activeTab === 'queue' && engineStatus.platform === 'desktop' && (
+            <RigCard>
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-5">
+                <div>
+                  <h2 className="font-mono text-xs uppercase tracking-widest text-zinc-400 font-semibold">PERSISTENT DOWNLOAD QUEUE</h2>
+                  <small className="text-[11px] text-zinc-500 font-mono">
+                    Crash-safe • Up to {queueData.maxConcurrent || 2} concurrent • Direct 6x, yt-dlp, aria2
+                  </small>
+                </div>
+                <div className="flex items-center gap-2">
+                  {queueData.items.some((i) => i.state === 'done' || i.state === 'cancelled') && (
+                    <RigButton variant="outline" className="py-2 px-4 text-[10px]" onClick={() => runQueueAction('clear')}>
+                      CLEAR DONE
+                    </RigButton>
+                  )}
+                  <RigButton variant="outline" className="py-2 px-4 text-[10px]" onClick={() => engineRef.current?.openDownloadsFolder?.().catch(() => {})}>
+                    OPEN FOLDER
+                  </RigButton>
+                </div>
+              </div>
+
+              {aria2Status && (
+                <div className="mb-4 px-3 py-2 bg-[#0d0d0e] border border-white/10 font-mono text-[10px] flex flex-wrap items-center justify-between gap-2">
+                  <span className={aria2Status.available ? 'text-emerald-400' : 'text-zinc-400'}>
+                    ARIA2 SIDECAR: {aria2Status.available ? `READY${aria2Status.version ? ` v${aria2Status.version}` : ''}` : 'OPTIONAL (NOT INSTALLED)'}
+                  </span>
+                  {!aria2Status.available && (
+                    <span className="text-zinc-500">For magnet/.torrent links: winget install aria2.aria2</span>
+                  )}
+                </div>
+              )}
+
+              <form onSubmit={handleQueueAddBatch} className="mb-6">
+                <textarea
+                  value={batchInput}
+                  onChange={(e) => setBatchInput(e.target.value)}
+                  rows={3}
+                  placeholder="Paste one or more links (one per line) — YouTube, Spotify, Reels, direct files, .m3u8, or magnet: links"
+                  aria-label="Batch download links"
+                  className="w-full bg-[#0d0d0e] border border-white/15 p-3 font-mono text-xs text-white placeholder-zinc-500 outline-none focus:border-[#e03d27] resize-y"
+                />
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-3">
+                  <div className="inline-flex bg-[#0d0d0e] p-1 border border-white/10 font-mono text-[10px] uppercase">
+                    <button type="button" onClick={() => setBatchMode('video')} className={`px-3 py-1.5 cursor-pointer ${batchMode === 'video' ? 'bg-[#e03d27] text-white font-bold' : 'text-zinc-400 hover:text-white'}`}>Video</button>
+                    <button type="button" onClick={() => setBatchMode('audio')} className={`px-3 py-1.5 cursor-pointer ${batchMode === 'audio' ? 'bg-[#e03d27] text-white font-bold' : 'text-zinc-400 hover:text-white'}`}>Audio</button>
+                  </div>
+                  <RigButton variant="red" type="submit" disabled={queueBusy || !batchInput.trim()} className="py-2.5 px-6 text-[11px]">
+                    {queueBusy ? 'ADDING...' : 'ADD TO QUEUE'}
+                  </RigButton>
+                </div>
+              </form>
+
+              {queueData.items.length === 0 ? (
+                <p className="font-mono text-xs text-zinc-600">Queue is empty. Paste links above to start batch downloading.</p>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {queueData.items.map((item) => {
+                    const pct = Number.isFinite(item.percent) ? Math.round(item.percent) : null;
+                    const dlLabel = formatBytes(item.downloadedBytes);
+                    const totLabel = formatBytes(item.totalBytes);
+                    const stateColor = item.state === 'done' ? 'text-emerald-400'
+                      : item.state === 'active' || item.state === 'verifying' ? 'text-[#e03d27]'
+                      : item.state === 'error' ? 'text-red-400'
+                      : item.state === 'paused' ? 'text-amber-400'
+                      : 'text-zinc-400';
+                    const engineLabel = item.engine === 'direct' ? 'DIRECT 6X' : item.engine === 'aria2' ? 'ARIA2' : 'YT-DLP';
+                    return (
+                      <div key={item.id} className="bg-[#0d0d0e] border border-white/10 p-4 flex flex-col gap-2.5">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <h4 className="text-xs font-medium text-white truncate">{item.title}</h4>
+                            <div className="font-mono text-[10px] text-zinc-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                              <span className="text-zinc-300">{engineLabel}</span>
+                              <span>•</span>
+                              <span className={stateColor}>{item.state.toUpperCase()}</span>
+                              {pct !== null && (item.state === 'active' || item.state === 'paused') && <><span>•</span><span>{pct}%</span></>}
+                              {(dlLabel || totLabel) && <><span>•</span><span>{dlLabel || '0 B'}{totLabel ? ` / ${totLabel}` : ''}</span></>}
+                              {item.speed && <><span>•</span><span>{item.speed}</span></>}
+                              {item.eta && <><span>•</span><span>ETA {item.eta}</span></>}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0 font-mono text-[10px]">
+                            {(item.state === 'active' || item.state === 'queued') && (
+                              <button type="button" onClick={() => runQueueAction('pause', item.id)} className="px-2.5 py-1 border border-white/20 text-zinc-200 hover:bg-white/10 cursor-pointer">PAUSE</button>
+                            )}
+                            {item.state === 'paused' && (
+                              <button type="button" onClick={() => runQueueAction('resume', item.id)} className="px-2.5 py-1 border border-[#e03d27]/60 text-[#e03d27] hover:bg-[#e03d27]/15 cursor-pointer">RESUME</button>
+                            )}
+                            {(item.state === 'error' || item.state === 'cancelled') && (
+                              <button type="button" onClick={() => runQueueAction('retry', item.id)} className="px-2.5 py-1 border border-[#e03d27]/60 text-[#e03d27] hover:bg-[#e03d27]/15 cursor-pointer">RETRY</button>
+                            )}
+                            <button type="button" onClick={() => runQueueAction('remove', item.id)} className="px-2.5 py-1 border border-white/15 text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer">REMOVE</button>
+                          </div>
+                        </div>
+                        {(item.state === 'active' || item.state === 'paused') && pct !== null && (
+                          <div className="slim-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct}>
+                            <span style={{ width: `${pct}%` }}></span>
+                          </div>
+                        )}
+                        {item.errorMessage && (
+                          <p className="font-mono text-[10px] text-red-400">{item.errorMessage}</p>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </RigCard>

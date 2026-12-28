@@ -113,7 +113,23 @@ pub async fn resolve_spotify_decision(track: &TrackIdentity) -> MatchDecision {
     let mut pool: Vec<MatchCandidate> = Vec::new();
 
     // Stage 1 (Parallel): Odesli cross-platform lookup + YTM primary queries!
-    let q_all = format!("{} - {}", track.artists.join(", "), track.title);
+    // SpotDL-inspired: drop artists already duplicated inside the title for cleaner search recall.
+    let title_norm = matcher::normalize(&track.title);
+    let compact_artists: Vec<&str> = track
+        .artists
+        .iter()
+        .map(|s| s.as_str())
+        .filter(|a| {
+            let na = matcher::normalize(a);
+            !na.is_empty() && !title_norm.contains(&na)
+        })
+        .collect();
+    let search_artists = if compact_artists.is_empty() {
+        track.primary_artist.clone()
+    } else {
+        compact_artists.join(", ")
+    };
+    let q_all = format!("{search_artists} - {}", track.title);
     let q_primary = format!("{} - {}", track.primary_artist, track.title);
     let q_title_artist = format!("{} {}", track.title, track.primary_artist);
     let spotify_url = format!("https://open.spotify.com/track/{}", track.track_id);
@@ -155,12 +171,19 @@ pub async fn resolve_spotify_decision(track: &TrackIdentity) -> MatchDecision {
         return MatchDecision::Matched { best, alternatives };
     }
 
-    // Stage 2 (Parallel fallback): transliterated ASCII query + title-only YTM songs + YTM videos
+    // Stage 2 (Parallel fallback): ISRC lookup (spotDL-inspired) + transliterated ASCII query + title-only YTM songs + YTM videos
     let ascii_artist = matcher::transliterate_ascii(&track.primary_artist);
     let ascii_title = matcher::transliterate_ascii(&track.title);
     let q_ascii = format!("{ascii_title} {ascii_artist}").trim().to_string();
 
-    let (ytm_primary, ytm_title_only, ytm_ascii, ytm_videos) = tokio::join!(
+    let (ytm_isrc, ytm_primary, ytm_title_only, ytm_ascii, ytm_videos) = tokio::join!(
+        async {
+            if let Some(isrc) = track.isrc.as_deref().filter(|s| !s.is_empty()) {
+                ytm::search_youtube_music(isrc, "songs").await
+            } else {
+                Vec::new()
+            }
+        },
         async {
             if track.artists.len() > 1 {
                 ytm::search_youtube_music(&q_primary, "songs").await
@@ -180,6 +203,7 @@ pub async fn resolve_spotify_decision(track: &TrackIdentity) -> MatchDecision {
     );
 
     for (stage_name, batch) in [
+        ("isrc-song", ytm_isrc),
         ("primary-artist-song", ytm_primary),
         ("title-only-song", ytm_title_only),
         ("ascii-translit-song", ytm_ascii),

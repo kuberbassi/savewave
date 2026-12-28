@@ -3,6 +3,7 @@ pub mod errors;
 pub mod filename;
 pub mod models;
 pub mod quality;
+pub mod queue;
 pub mod sources;
 pub mod spotify;
 pub mod updater;

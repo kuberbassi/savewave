@@ -1,6 +1,18 @@
 use crate::spotify::{MatchCandidate, TrackIdentity};
 use serde_json::Value;
+use std::sync::OnceLock;
 use std::time::Duration;
+
+fn http_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(5))
+            .user_agent("Savewave/2.0")
+            .build()
+            .expect("odesli reqwest client")
+    })
+}
 
 /// Fast, anonymous cross-platform lookup via Songlink/Odesli.
 /// Used strictly as a candidate seeder — every returned video ID is still
@@ -9,14 +21,7 @@ pub async fn lookup_youtube_candidates(
     spotify_url: &str,
     track: &TrackIdentity,
 ) -> Vec<MatchCandidate> {
-    let client = match reqwest::Client::builder()
-        .timeout(Duration::from_secs(5))
-        .user_agent("Savewave/2.0")
-        .build()
-    {
-        Ok(c) => c,
-        Err(_) => return Vec::new(),
-    };
+    let client = http_client();
 
     let endpoint = format!(
         "https://api.song.link/v1-alpha.1/links?url={}",

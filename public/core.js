@@ -407,8 +407,11 @@ var SavewaveCore = (() => {
     equivalentToken: () => equivalentToken,
     evaluateCandidate: () => import_matcher.evaluateCandidate,
     identityQuery: () => import_search_runtime.identityQuery,
+    isAria2Link: () => isAria2Link,
+    isMagnetUrl: () => isMagnetUrl,
     isStreamManifestUrl: () => isStreamManifestUrl,
     isSupportedInstagramReelUrl: () => isSupportedInstagramReelUrl,
+    isTorrentUrl: () => isTorrentUrl,
     isUnavailableSource: () => isUnavailableSource,
     listHistory: () => listHistory,
     mediaFilename: () => mediaFilename,
@@ -610,13 +613,20 @@ var SavewaveCore = (() => {
       }
       return candidate;
     };
+    const numberOrString = (field) => {
+      const candidate = input[field];
+      if (candidate === void 0 || candidate === null) return void 0;
+      if (typeof candidate === "number" && Number.isFinite(candidate) && candidate >= 0) return candidate;
+      if (typeof candidate === "string" && candidate.length <= 64) return candidate;
+      throw new MediaEngineError("PROCESSING_FAILED");
+    };
     return {
       ...base,
       percent: number("percent", 0, 100),
       downloadedBytes: number("downloadedBytes"),
       totalBytes: number("totalBytes"),
-      speed: number("speed"),
-      eta: number("eta"),
+      speed: numberOrString("speed"),
+      eta: numberOrString("eta"),
       filename: boundedString(input.filename, 260, false),
       filenames: input.filenames === void 0 ? void 0 : (() => {
         if (!Array.isArray(input.filenames) || input.filenames.length < 1 || input.filenames.length > 20) throw new MediaEngineError("PROCESSING_FAILED");
@@ -629,7 +639,7 @@ var SavewaveCore = (() => {
   function parseEngineStatus(value) {
     const input = record(value);
     if (typeof input.available !== "boolean") throw new MediaEngineError("PROCESSING_FAILED");
-    for (const flag of ["initializing", "updateAvailable"]) {
+    for (const flag of ["initializing", "aria2Available", "updateAvailable"]) {
       if (input[flag] !== void 0 && typeof input[flag] !== "boolean") throw new MediaEngineError("PROCESSING_FAILED");
     }
     return {
@@ -638,6 +648,8 @@ var SavewaveCore = (() => {
       version: boundedString(input.version, 64),
       engineVersion: boundedString(input.engineVersion, 128, false),
       ffmpegVersion: boundedString(input.ffmpegVersion, 256, false),
+      aria2Available: input.aria2Available,
+      aria2Version: boundedString(input.aria2Version, 64, false),
       updateAvailable: input.updateAvailable,
       error: boundedString(input.error, 256, false)
     };
@@ -661,7 +673,6 @@ var SavewaveCore = (() => {
   function parseReleaseInfo(value) {
     if (value === null || value === void 0) return null;
     const input = record(value);
-    if (Object.keys(input).length === 0) return null;
     if (Object.keys(input).length === 0) return null;
     if (typeof input.updateAvailable !== "boolean") throw new MediaEngineError("PROCESSING_FAILED");
     return {
@@ -861,6 +872,19 @@ var SavewaveCore = (() => {
     const url = normalizeUrl(value);
     return url ? streamManifestExtensions.test(url.pathname) : false;
   }
+  function isMagnetUrl(value) {
+    const trimmed = String(value || "").trim();
+    if (!trimmed || trimmed.length > 4096) return false;
+    const lower = trimmed.toLowerCase();
+    return lower.startsWith("magnet:?") && (lower.includes("xt=urn:btih:") || lower.includes("xt=urn:btmh:"));
+  }
+  function isTorrentUrl(value) {
+    const url = normalizeUrl(value);
+    return url ? url.pathname.toLowerCase().endsWith(".torrent") : false;
+  }
+  function isAria2Link(value) {
+    return isMagnetUrl(value) || isTorrentUrl(value);
+  }
   function normalizeUrl(value) {
     try {
       const parsed = new URL(String(value || "").trim());
@@ -1017,6 +1041,30 @@ var SavewaveCore = (() => {
       if (!listen) return () => {
       };
       return listen(eventName, (ev) => handler(ev.payload));
+    }
+    async queueList() {
+      return invokeTauri("queue_list");
+    }
+    async queueAddBatch(rawUrls, mode = "video") {
+      return invokeTauri("queue_add_batch", { rawUrls, mode });
+    }
+    async queuePause(id) {
+      return invokeTauri("queue_pause", { id });
+    }
+    async queueResume(id) {
+      return invokeTauri("queue_resume", { id });
+    }
+    async queueRetry(id) {
+      return invokeTauri("queue_retry", { id });
+    }
+    async queueRemove(id) {
+      return invokeTauri("queue_remove", { id });
+    }
+    async queueClearCompleted() {
+      return invokeTauri("queue_clear_completed");
+    }
+    async queueGetAria2Status() {
+      return invokeTauri("queue_get_aria2_status");
     }
   };
 
