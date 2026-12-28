@@ -74,20 +74,29 @@ function ensureAria2WindowsX64() {
   const tmpDir = path.join(directory, `aria2-${ARIA2_VERSION}-extract`);
   fs.rmSync(tmpDir, { recursive: true, force: true });
 
-  const psScript = [
+  const psDownload = [
     "$ErrorActionPreference = 'Stop'",
     `Invoke-WebRequest -Uri '${ARIA2_WIN_X64_URL}' -OutFile '${tmpZip.replace(/'/g, "''")}' -UseBasicParsing`,
-    `Expand-Archive -Path '${tmpZip.replace(/'/g, "''")}' -DestinationPath '${tmpDir.replace(/'/g, "''")}' -Force`,
   ].join('; ');
-  const dl = spawnSync('powershell', ['-NoProfile', '-Command', psScript], { encoding: 'utf8' });
+  const dl = spawnSync('powershell', ['-NoProfile', '-Command', psDownload], { encoding: 'utf8' });
   if (dl.status !== 0) {
     throw new Error(`Could not download aria2 ${ARIA2_VERSION}: ${(dl.stderr || dl.stdout || '').trim()}`);
   }
   const actualZipHash = sha256File(tmpZip);
   if (actualZipHash !== ARIA2_WIN_X64_ZIP_SHA256) {
     fs.rmSync(tmpZip, { force: true });
-    fs.rmSync(tmpDir, { recursive: true, force: true });
     throw new Error(`aria2 zip SHA-256 mismatch: expected ${ARIA2_WIN_X64_ZIP_SHA256}, got ${actualZipHash}`);
+  }
+  const psExtract = [
+    "$ErrorActionPreference = 'Stop'",
+    'Add-Type -AssemblyName System.IO.Compression.FileSystem',
+    `[IO.Compression.ZipFile]::ExtractToDirectory('${tmpZip.replace(/'/g, "''")}', '${tmpDir.replace(/'/g, "''")}')`,
+  ].join('; ');
+  const ex = spawnSync('powershell', ['-NoProfile', '-Command', psExtract], { encoding: 'utf8' });
+  if (ex.status !== 0) {
+    fs.rmSync(tmpZip, { force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    throw new Error(`Could not extract aria2 ${ARIA2_VERSION}: ${(ex.stderr || ex.stdout || '').trim()}`);
   }
   const extractedExe = path.join(tmpDir, `aria2-${ARIA2_VERSION}-win-64bit-build1`, 'aria2c.exe');
   if (!fs.existsSync(extractedExe)) {
