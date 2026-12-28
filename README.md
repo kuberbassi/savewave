@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
   <img src="public/pwa-icon-dark.png" width="96" alt="Savewave logo">
 
   # Savewave
@@ -123,4 +123,4 @@ Copyright © 2026 Kuber Bassi. Original project source code is licensed under th
 
 ## Code signing policy
 
-See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for signing status, team roles, privacy policy, and verification details. Windows installers are currently verified with SHA-256 checksums and GitHub Artifact Attestations; free SignPath Foundation signing is planned / pending approval.
+See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for signing status, team roles, privacy policy, and verification details. Windows installers are currently unsigned and verified with SHA-256 checksums and GitHub Artifact Attestations (free SignPath Foundation signing deferred until broader community visibility).
