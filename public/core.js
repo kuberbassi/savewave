@@ -407,6 +407,7 @@ var SavewaveCore = (() => {
     equivalentToken: () => equivalentToken,
     evaluateCandidate: () => import_matcher.evaluateCandidate,
     identityQuery: () => import_search_runtime.identityQuery,
+    isStreamManifestUrl: () => isStreamManifestUrl,
     isSupportedInstagramReelUrl: () => isSupportedInstagramReelUrl,
     isUnavailableSource: () => isUnavailableSource,
     listHistory: () => listHistory,
@@ -853,8 +854,13 @@ var SavewaveCore = (() => {
   }
 
   // src/core/sources/detectSource.ts
-  var directExtensions = /\.(mp4|webm|mp3|m4a|aac|ogg|wav|flac|jpg|jpeg|png|webp)(?:$|[?#])/i;
+  var directExtensions = /\.(mp4|webm|mp3|m4a|aac|ogg|wav|flac|jpg|jpeg|png|webp|m3u8|mpd)(?:$|[?#])/i;
+  var streamManifestExtensions = /\.(m3u8|mpd)(?:$|[?#])/i;
   var isDomain = (host, domain) => host === domain || host.endsWith(`.${domain}`);
+  function isStreamManifestUrl(value) {
+    const url = normalizeUrl(value);
+    return url ? streamManifestExtensions.test(url.pathname) : false;
+  }
   function normalizeUrl(value) {
     try {
       const parsed = new URL(String(value || "").trim());

@@ -8,9 +8,21 @@ use url::Url;
 fn direct_ext_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"(?i)\.(mp4|webm|mp3|m4a|aac|ogg|wav|flac|jpg|jpeg|png|webp)(?:$|[?#])")
+        Regex::new(r"(?i)\.(mp4|webm|mp3|m4a|aac|ogg|wav|flac|jpg|jpeg|png|webp|m3u8|mpd)(?:$|[?#])")
             .unwrap()
     })
+}
+
+fn stream_manifest_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?i)\.(m3u8|mpd)(?:$|[?#])").unwrap())
+}
+
+pub fn is_stream_manifest_url(value: &str) -> bool {
+    let Some(url) = normalize_url(value) else {
+        return false;
+    };
+    stream_manifest_re().is_match(url.path())
 }
 
 fn yt_shorts_re() -> &'static Regex {
@@ -121,6 +133,9 @@ pub fn is_private_ip(ip: IpAddr) -> bool {
                 || (v4.octets()[0] == 100 && (v4.octets()[1] & 0b1100_0000) == 64)
         }
         IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                return is_private_ip(IpAddr::V4(mapped));
+            }
             v6.is_loopback()
                 || v6.is_unspecified()
                 || v6.is_multicast()
@@ -138,6 +153,7 @@ pub fn validate_public_url(value: &str) -> Result<Url, SavewaveError> {
     let host = url
         .host_str()
         .ok_or_else(|| SavewaveError::from_code(ErrorCode::InvalidUrl))?
+        .trim_matches(['[', ']'])
         .to_ascii_lowercase();
     if host == "localhost" || host.ends_with(".local") || host.ends_with(".internal") {
         return Err(SavewaveError::from_code(ErrorCode::InvalidUrl));
@@ -170,10 +186,27 @@ mod tests {
     }
 
     #[test]
+    fn detects_hls_and_dash_stream_manifests() {
+        let hls = "https://cdn.example.com/live/playlist.m3u8?token=abc";
+        let dash = "https://cdn.example.com/video/manifest.MPD#track=1";
+        let mp4 = "https://cdn.example.com/clip.mp4";
+        assert_eq!(detect_source(hls), MediaSource::Direct);
+        assert_eq!(detect_source(dash), MediaSource::Direct);
+        assert!(is_stream_manifest_url(hls));
+        assert!(is_stream_manifest_url(dash));
+        assert!(!is_stream_manifest_url(mp4));
+        assert!(!is_stream_manifest_url("file:///etc/passwd.m3u8"));
+    }
+
+    #[test]
     fn blocks_ssrf_private_hosts() {
         assert!(validate_public_url("http://127.0.0.1/test.mp4").is_err());
         assert!(validate_public_url("http://localhost:8080/a.mp4").is_err());
         assert!(validate_public_url("http://192.168.1.5/a.mp4").is_err());
+        assert!(validate_public_url("http://169.254.169.254/latest/meta-data/").is_err());
+        assert!(validate_public_url("http://[::1]/a.mp4").is_err());
+        assert!(validate_public_url("http://[::ffff:127.0.0.1]/a.mp4").is_err());
+        assert!(validate_public_url("file:///C:/Windows/win.ini").is_err());
         assert!(validate_public_url("https://open.spotify.com/track/1EwIdgeVfiXTIDfFHpgqfI").is_ok());
     }
 }

@@ -1,8 +1,70 @@
 use crate::models::{PlatformType, ReleaseInfo};
 use crate::APP_VERSION;
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use base64::Engine as _;
+use ring::signature::{UnparsedPublicKey, ED25519};
 use sha2::{Digest, Sha256};
 use std::time::Duration;
 use url::Url;
+
+pub const UPDATE_SIGNING_PUBLIC_KEY_B64: &str = include_str!("../../../keys/update-signing.pub");
+/// RFC 8410 DER SPKI prefix for a 32-byte raw Ed25519 public key.
+pub const ED25519_SPKI_PREFIX: [u8; 12] = [
+    0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+];
+
+pub fn verify_ed25519_spki(message: &[u8], signature: &[u8], spki_der: &[u8]) -> bool {
+    if spki_der.len() != 44 || spki_der[..12] != ED25519_SPKI_PREFIX || signature.len() != 64 {
+        return false;
+    }
+    UnparsedPublicKey::new(&ED25519, &spki_der[12..])
+        .verify(message, signature)
+        .is_ok()
+}
+
+pub fn verify_ed25519_signature(
+    manifest: &[u8],
+    sig_b64: &str,
+    spki_pub_b64: &str,
+) -> Result<(), String> {
+    let spki = BASE64_STANDARD
+        .decode(spki_pub_b64.trim())
+        .map_err(|_| "Embedded Ed25519 public key is invalid base64".to_string())?;
+    if spki.len() != 44 || spki[..12] != ED25519_SPKI_PREFIX {
+        return Err("Embedded Ed25519 public key has unexpected DER SPKI header".into());
+    }
+    let sig = BASE64_STANDARD
+        .decode(sig_b64.trim())
+        .map_err(|_| "Update manifest signature is invalid base64".to_string())?;
+    if !verify_ed25519_spki(manifest, &sig, &spki) {
+        return Err("Ed25519 signature verification failed for release checksums".into());
+    }
+    Ok(())
+}
+
+pub fn verify_embedded_manifest_signature(manifest: &[u8], sig_b64: &str) -> Result<(), String> {
+    verify_ed25519_signature(manifest, sig_b64, UPDATE_SIGNING_PUBLIC_KEY_B64)
+}
+
+pub fn parse_checksum_for_asset(manifest: &str, asset_name: &str) -> Option<String> {
+    for line in manifest.lines() {
+        let mut parts = line.trim().split_whitespace();
+        let hash = parts.next()?;
+        let name = parts
+            .next()?
+            .trim_start_matches('*')
+            .rsplit('/')
+            .next()
+            .unwrap_or_default();
+        if name.eq_ignore_ascii_case(asset_name)
+            && hash.len() == 64
+            && hash.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Some(hash.to_ascii_lowercase());
+        }
+    }
+    None
+}
 
 pub const RELEASE_MANIFEST_URL: &str =
     "https://raw.githubusercontent.com/kuberbassi/savewave/main/public/client-version.json";
@@ -126,5 +188,53 @@ mod tests {
         assert!(version_is_newer("2.1.0", "2.0.9"));
         assert!(!version_is_newer("2.0.0", "2.0.0"));
         assert!(!version_is_newer("1.0.17", "2.0.0"));
+    }
+
+    #[test]
+    fn embedded_ed25519_public_key_has_valid_spki_header() {
+        let spki = BASE64_STANDARD
+            .decode(UPDATE_SIGNING_PUBLIC_KEY_B64.trim())
+            .unwrap();
+        assert_eq!(spki.len(), 44);
+        assert_eq!(&spki[..12], &ED25519_SPKI_PREFIX);
+    }
+
+    #[test]
+    fn ed25519_manifest_verification_accepts_valid_and_rejects_tampered() {
+        use ring::rand::SystemRandom;
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+
+        let rng = SystemRandom::new();
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+        let kp = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+        let mut spki = Vec::with_capacity(44);
+        spki.extend_from_slice(&ED25519_SPKI_PREFIX);
+        spki.extend_from_slice(kp.public_key().as_ref());
+        let pub_b64 = BASE64_STANDARD.encode(&spki);
+
+        let manifest = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  Savewave-2.0.12-windows-x64-setup.exe\n";
+        let sig_bytes = kp.sign(manifest);
+        let sig_b64 = BASE64_STANDARD.encode(sig_bytes.as_ref());
+
+        assert!(verify_ed25519_spki(manifest, sig_bytes.as_ref(), &spki));
+        assert!(!verify_ed25519_spki(b"tampered", sig_bytes.as_ref(), &spki));
+        assert!(!verify_ed25519_spki(manifest, &[0u8; 63], &spki));
+        assert!(!verify_ed25519_spki(manifest, sig_bytes.as_ref(), &[0u8; 44]));
+
+        assert!(verify_ed25519_signature(manifest, &sig_b64, &pub_b64).is_ok());
+        assert!(verify_ed25519_signature(b"tampered", &sig_b64, &pub_b64).is_err());
+        assert!(verify_ed25519_signature(manifest, "not-base64!!!", &pub_b64).is_err());
+        assert!(verify_embedded_manifest_signature(manifest, &sig_b64).is_err());
+    }
+
+    #[test]
+    fn parse_checksum_for_asset_matches_standard_and_binary_mode() {
+        let hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let manifest = format!("{hash} *release/Savewave-2.0.12-windows-x64-setup.exe\n");
+        assert_eq!(
+            parse_checksum_for_asset(&manifest, "Savewave-2.0.12-windows-x64-setup.exe").as_deref(),
+            Some(hash)
+        );
+        assert!(parse_checksum_for_asset(&manifest, "Other.exe").is_none());
     }
 }

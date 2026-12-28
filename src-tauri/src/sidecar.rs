@@ -1,4 +1,5 @@
 use regex::Regex;
+use savewave_core::direct::{download_direct_to_dir, DirectDownloadConfig};
 use savewave_core::errors::{classify_error_text, ErrorCode, SavewaveError};
 use savewave_core::filename::sanitize_filename;
 use savewave_core::models::{
@@ -6,14 +7,18 @@ use savewave_core::models::{
     ResolvedMedia,
 };
 use savewave_core::quality::{automatic_format_arguments, create_download_policy};
-use savewave_core::sources::{canonical_media_url, detect_source, is_unavailable_source, validate_public_url};
+use savewave_core::sources::{
+    canonical_media_url, detect_source, is_stream_manifest_url, is_unavailable_source,
+    validate_public_url,
+};
 use savewave_core::APP_VERSION;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, RwLock};
 use std::time::Duration;
@@ -34,33 +39,31 @@ fn speed_eta_re() -> &'static Regex {
 pub struct ActiveJob {
     pub progress: DownloadProgress,
     pub child: Option<Child>,
+    pub cancel: Arc<AtomicBool>,
     pub temp_dir: PathBuf,
 }
 
 pub type JobStore = Arc<RwLock<HashMap<String, ActiveJob>>>;
 
-async fn write_unique_direct(directory: &Path, filename: &str, bytes: &[u8]) -> std::io::Result<String> {
-    let path = Path::new(filename);
-    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("media");
-    let extension = path.extension().and_then(|s| s.to_str()).unwrap_or("");
-    for index in 0..10_000 {
-        let suffix = if index == 0 { String::new() } else { format!(" ({index})") };
-        let name = if extension.is_empty() { format!("{stem}{suffix}") } else { format!("{stem}{suffix}.{extension}") };
-        let destination = directory.join(&name);
-        match tokio::fs::OpenOptions::new().write(true).create_new(true).open(&destination).await {
-            Ok(mut file) => {
-                if let Err(error) = file.write_all(bytes).await {
-                    drop(file);
-                    let _ = tokio::fs::remove_file(&destination).await;
-                    return Err(error);
-                }
-                return Ok(name);
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error),
-        }
+fn format_speed(bps: u64) -> String {
+    if bps >= 1_048_576 {
+        format!("{:.1} MiB/s", bps as f64 / 1_048_576.0)
+    } else if bps >= 1024 {
+        format!("{:.0} KiB/s", bps as f64 / 1024.0)
+    } else {
+        format!("{bps} B/s")
     }
-    Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "No available filename"))
+}
+
+fn format_eta(seconds: u64) -> String {
+    let h = seconds / 3600;
+    let m = (seconds % 3600) / 60;
+    let s = seconds % 60;
+    if h > 0 {
+        format!("{h:02}:{m:02}:{s:02}")
+    } else {
+        format!("{m:02}:{s:02}")
+    }
 }
 
 pub fn managed_ytdlp_path() -> PathBuf {
@@ -201,7 +204,7 @@ pub async fn auto_update_ytdlp_background() {
 
 #[cfg(test)]
 mod update_schedule_tests {
-    use super::{write_unique_direct, ytdlp_check_due, Duration};
+    use super::{format_eta, format_speed, ytdlp_check_due, Duration};
 
     #[test]
     fn checks_when_forced_missing_or_expired() {
@@ -211,17 +214,13 @@ mod update_schedule_tests {
         assert!(ytdlp_check_due(false, Some(Duration::from_secs(86_400))));
     }
 
-    #[tokio::test]
-    async fn direct_file_keeps_every_byte_and_does_not_overwrite() {
-        let dir = std::env::temp_dir().join(format!("savewave-direct-test-{}", uuid::Uuid::new_v4()));
-        tokio::fs::create_dir_all(&dir).await.unwrap();
-        let animated_webp = b"RIFF\x20\x00\x00\x00WEBPANIM\x00\x00\x00\x00ANMF\x00\x00\x00\x00ANMF\x01\x02\x03\x04";
-        tokio::fs::write(dir.join("image.webp"), b"existing").await.unwrap();
-        let saved = write_unique_direct(&dir, "image.webp", animated_webp).await.unwrap();
-        assert_eq!(saved, "image (1).webp");
-        assert_eq!(tokio::fs::read(dir.join(&saved)).await.unwrap(), animated_webp);
-        assert_eq!(tokio::fs::read(dir.join("image.webp")).await.unwrap(), b"existing");
-        tokio::fs::remove_dir_all(dir).await.unwrap();
+    #[test]
+    fn formats_speed_and_eta_cleanly() {
+        assert_eq!(format_speed(512), "512 B/s");
+        assert_eq!(format_speed(2048), "2 KiB/s");
+        assert_eq!(format_speed(2 * 1_048_576), "2.0 MiB/s");
+        assert_eq!(format_eta(65), "01:05");
+        assert_eq!(format_eta(3661), "01:01:01");
     }
 }
 
@@ -295,8 +294,9 @@ pub async fn resolve_media_with_sidecar(
         return savewave_core::spotify::resolve_spotify_smart_match(&url).await;
     }
 
-    // Direct media links don't need yt-dlp metadata extraction
-    if source == MediaSource::Direct {
+    // Direct static media links don't need yt-dlp metadata extraction;
+    // HLS/DASH manifests (.m3u8/.mpd) fall through to yt-dlp below.
+    if source == MediaSource::Direct && !is_stream_manifest_url(&url) {
         let filename = url
             .split('/')
             .next_back()
@@ -457,40 +457,21 @@ pub async fn start_download_job(
 
     let downloads_dir = dirs::download_dir().unwrap_or_else(std::env::temp_dir);
 
-    // Direct media links (.mp4, .mp3, .png, .jpg, .webp, etc.) download natively via HTTP
-    // instead of yt-dlp, so direct images and raw media files always succeed instantaneously.
-    if source == MediaSource::Direct {
-        let parsed = url::Url::parse(&request.url)
-            .map_err(|_| SavewaveError::from_code(ErrorCode::InvalidUrl))?;
-        let raw_name = parsed
-            .path_segments()
-            .and_then(|mut s| s.next_back())
-            .filter(|s| !s.is_empty())
-            .unwrap_or("direct-media");
-        let ext = Path::new(raw_name)
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("bin");
-        let stem = request
-            .title
-            .as_deref()
-            .map(|t| sanitize_filename(t, 100))
-            .unwrap_or_else(|| sanitize_filename(raw_name, 100));
-        let filename = if stem.to_ascii_lowercase().ends_with(&format!(".{}", ext.to_ascii_lowercase())) {
-            stem
-        } else {
-            format!("{stem}.{ext}")
-        };
+    // Direct static media links (.mp4, .mp3, .png, .jpg, .webp, etc.) download natively via
+    // multi-connection HTTP Range streaming with resume and SSRF redirect validation.
+    // HLS/DASH manifests (.m3u8/.mpd) fall through to yt-dlp below.
+    if source == MediaSource::Direct && !is_stream_manifest_url(&request.url) {
+        let cancel_flag = Arc::new(AtomicBool::new(false));
         let initial = DownloadProgress {
             job_id: job_id.clone(),
             state: DownloadState::Downloading,
-            percent: Some(5.0),
-            downloaded_bytes: None,
+            percent: Some(0.0),
+            downloaded_bytes: Some(0),
             total_bytes: None,
             speed: None,
             eta: None,
-            filename: Some(filename.clone()),
-            filenames: vec![filename.clone()],
+            filename: request.title.clone(),
+            filenames: Vec::new(),
             error_code: None,
             error_message: None,
         };
@@ -499,52 +480,61 @@ pub async fn start_download_job(
             ActiveJob {
                 progress: initial.clone(),
                 child: None,
+                cancel: Arc::clone(&cancel_flag),
                 temp_dir: temp_dir.clone(),
             },
         );
 
         let store_bg = Arc::clone(&store);
         let job_id_bg = job_id.clone();
-        let req_url = request.url.clone();
+        let mut cfg = DirectDownloadConfig::new(request.url.clone(), downloads_dir);
+        cfg.preferred_filename = request.title.clone().filter(|t| !t.trim().is_empty());
+
         tokio::spawn(async move {
-            let client = reqwest::Client::builder()
-                .timeout(std::time::Duration::from_secs(120))
-                .user_agent("Savewave/2.0")
-                .build();
-            let res = match client {
-                Ok(c) => match c.get(&req_url).send().await {
-                    Ok(r) if r.status().is_success() => r.bytes().await.map_err(|e| e.to_string()),
-                    Ok(r) => Err(format!("HTTP error {}", r.status().as_u16())),
-                    Err(e) => Err(e.to_string()),
-                },
-                Err(e) => Err(e.to_string()),
-            };
-            let cancelled = store_bg.read().await.get(&job_id_bg)
-                .map(|job| job.progress.state == DownloadState::Cancelled).unwrap_or(true);
-            let write_res = match res {
-                Ok(bytes) if !cancelled => write_unique_direct(&downloads_dir, &filename, &bytes).await.map_err(|e| e.to_string()),
-                Ok(_) => Err("Download cancelled".to_string()),
-                Err(e) => Err(e),
-            };
+            let store_prog = Arc::clone(&store_bg);
+            let jid_prog = job_id_bg.clone();
+            let progress_cb = Arc::new(move |p: savewave_core::direct::DirectProgress| {
+                if let Ok(mut guard) = store_prog.try_write() {
+                    if let Some(job) = guard.get_mut(&jid_prog) {
+                        if job.progress.state == DownloadState::Downloading {
+                            job.progress.percent = p.percent;
+                            job.progress.downloaded_bytes = Some(p.downloaded_bytes);
+                            job.progress.total_bytes = p.total_bytes;
+                            job.progress.speed = p.speed_bps.map(format_speed);
+                            job.progress.eta = p.eta_seconds.map(format_eta);
+                        }
+                    }
+                }
+            });
+
+            let result = download_direct_to_dir(cfg, cancel_flag, Some(progress_cb)).await;
             let mut guard = store_bg.write().await;
             if let Some(job) = guard.get_mut(&job_id_bg) {
                 if job.progress.state != DownloadState::Cancelled {
-                    match write_res {
-                        Ok(name) => {
+                    match result {
+                        Ok(outcome) => {
                             job.progress.state = DownloadState::Completed;
                             job.progress.percent = Some(100.0);
-                            job.progress.filename = Some(name.clone());
-                            job.progress.filenames = vec![name];
+                            job.progress.downloaded_bytes = Some(outcome.bytes);
+                            job.progress.total_bytes = Some(outcome.bytes);
+                            job.progress.filename = Some(outcome.filename.clone());
+                            job.progress.filenames = vec![outcome.filename];
                         }
-                        Err(err_text) => {
-                            let code = classify_error_text(&err_text);
+                        Err(err) if err.code() == ErrorCode::Cancelled => {
+                            job.progress.state = DownloadState::Cancelled;
+                        }
+                        Err(err) => {
+                            let code = classify_error_text(err.message());
+                            let final_code = if code == ErrorCode::DownloadFailed {
+                                err.code()
+                            } else {
+                                code
+                            };
                             job.progress.state = DownloadState::Error;
-                            job.progress.error_code = Some(code.as_str().to_string());
-                            job.progress.error_message = Some(code.user_message().to_string());
+                            job.progress.error_code = Some(final_code.as_str().to_string());
+                            job.progress.error_message = Some(final_code.user_message().to_string());
                         }
                     }
-                } else if let Ok(name) = write_res {
-                    let _ = tokio::fs::remove_file(downloads_dir.join(name)).await;
                 }
             }
             let _ = tokio::fs::remove_dir_all(&temp_dir).await;
@@ -605,6 +595,10 @@ pub async fn start_download_job(
             format!("{safe_title}-%(id)s.%(ext)s")
         },
     ]);
+    if is_stream_manifest_url(&request.url) {
+        args.push("--concurrent-fragments".into());
+        args.push("4".into());
+    }
     args.extend(automatic_format_arguments(request.mode, Some(source)));
     args.push(canonical_media_url(&request.url));
 
@@ -638,6 +632,7 @@ pub async fn start_download_job(
         ActiveJob {
             progress: initial.clone(),
             child: Some(child),
+            cancel: Arc::new(AtomicBool::new(false)),
             temp_dir: temp_dir.clone(),
         },
     );

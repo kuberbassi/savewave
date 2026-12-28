@@ -93,7 +93,7 @@ class AndroidDownloadEngine(private val context: Context) {
                 return@withContext SavewaveRustBridge.resolveSpotify(url)
             }
 
-            if (detected.source == "direct") {
+            if (detected.source == "direct" && !detected.isStreamManifest) {
                 val filename = url.substringAfterLast('/').substringBefore('?').ifBlank { "direct-media" }
                 val lower = filename.lowercase()
                 val type = when {
@@ -178,7 +178,8 @@ class AndroidDownloadEngine(private val context: Context) {
         activeProcessId = jobId
         val tempDir = File(context.cacheDir, "savewave/$jobId").apply { mkdirs() }
         try {
-            if (media.platform == "direct") {
+            val isStreamManifest = SavewaveRustBridge.detectSource(media.sourceUrl).isStreamManifest
+            if (media.platform == "direct" && !isStreamManifest) {
                 val urlName = media.sourceUrl.substringAfterLast('/').substringBefore('?').ifBlank { "direct-media.bin" }
                 val safeName = SavewaveRustBridge.sanitizeFilename(urlName)
                 val outFile = File(tempDir, safeName)
@@ -224,6 +225,9 @@ class AndroidDownloadEngine(private val context: Context) {
                 addOption("--retries", "5")
                 addOption("--fragment-retries", "5")
                 addOption("--force-ipv4")
+                if (isStreamManifest) {
+                    addOption("--concurrent-fragments", "4")
+                }
                 addOption("-o", File(tempDir, "$safeTitle-%(id)s.%(ext)s").absolutePath)
                 if (media.platform == "instagram" && instagramCookieFile().exists()) {
                     addOption("--cookies", instagramCookieFile().absolutePath)

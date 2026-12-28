@@ -1,12 +1,15 @@
-use jni::objects::{JClass, JString};
-use jni::sys::jstring;
+use jni::objects::{JByteArray, JClass, JString};
+use jni::sys::{jboolean, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 use savewave_core::errors::classify_error_text;
 use savewave_core::filename::sanitize_filename;
 use savewave_core::models::PlatformType;
-use savewave_core::sources::{canonical_media_url, detect_source, is_unavailable_source, validate_public_url};
+use savewave_core::sources::{
+    canonical_media_url, detect_source, is_stream_manifest_url, is_unavailable_source,
+    validate_public_url,
+};
 use savewave_core::spotify::resolve_spotify_smart_match;
-use savewave_core::updater::fetch_release_info;
+use savewave_core::updater::{fetch_release_info, verify_ed25519_spki};
 use serde_json::json;
 use std::sync::OnceLock;
 use tokio::runtime::Runtime;
@@ -44,10 +47,12 @@ pub extern "system" fn Java_com_kuberbassi_savewave_bridge_SavewaveRustBridge_na
     let source = detect_source(&raw);
     let unavailable = is_unavailable_source(source, Some(&raw));
     let canonical = canonical_media_url(&raw);
+    let is_stream_manifest = is_stream_manifest_url(&raw);
     let payload = json!({
         "source": source.as_str(),
         "unavailable": unavailable,
         "canonicalUrl": canonical,
+        "isStreamManifest": is_stream_manifest,
     });
     write_jstring(&env, &payload.to_string())
 }
@@ -115,4 +120,28 @@ pub extern "system" fn Java_com_kuberbassi_savewave_bridge_SavewaveRustBridge_na
     let info = runtime().block_on(fetch_release_info(PlatformType::Android));
     let payload = serde_json::to_string(&info).unwrap_or_else(|_| "null".to_string());
     write_jstring(&env, &payload)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_kuberbassi_savewave_bridge_SavewaveRustBridge_nativeVerifyEd25519Spki(
+    env: JNIEnv,
+    _class: JClass,
+    message: JByteArray,
+    signature: JByteArray,
+    spki_der: JByteArray,
+) -> jboolean {
+    let Ok(msg) = env.convert_byte_array(message) else {
+        return JNI_FALSE;
+    };
+    let Ok(sig) = env.convert_byte_array(signature) else {
+        return JNI_FALSE;
+    };
+    let Ok(spki) = env.convert_byte_array(spki_der) else {
+        return JNI_FALSE;
+    };
+    if verify_ed25519_spki(&msg, &sig, &spki) {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
 }

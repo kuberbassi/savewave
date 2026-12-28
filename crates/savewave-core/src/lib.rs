@@ -1,3 +1,4 @@
+pub mod direct;
 pub mod errors;
 pub mod filename;
 pub mod models;

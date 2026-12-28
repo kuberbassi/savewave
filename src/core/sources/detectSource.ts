@@ -1,6 +1,11 @@
 import type { MediaSource } from '../media/types';
-const directExtensions = /\.(mp4|webm|mp3|m4a|aac|ogg|wav|flac|jpg|jpeg|png|webp)(?:$|[?#])/i;
+const directExtensions = /\.(mp4|webm|mp3|m4a|aac|ogg|wav|flac|jpg|jpeg|png|webp|m3u8|mpd)(?:$|[?#])/i;
+const streamManifestExtensions = /\.(m3u8|mpd)(?:$|[?#])/i;
 const isDomain = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
+export function isStreamManifestUrl(value: string): boolean {
+  const url = normalizeUrl(value);
+  return url ? streamManifestExtensions.test(url.pathname) : false;
+}
 export function normalizeUrl(value: string): URL | null {
   try { const parsed = new URL(String(value || '').trim()); return ['http:', 'https:'].includes(parsed.protocol) ? parsed : null; } catch { return null; }
 }

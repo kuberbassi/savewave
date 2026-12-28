@@ -25,6 +25,8 @@ unicode-normalization = "0.1"
 strsim = "0.11"
 sha2 = "0.10"
 hex = "0.4"
+ring = "0.17"
+base64 = "0.22"
 uuid = { version = "1", features = ["v4"] }
 
 [profile.release]

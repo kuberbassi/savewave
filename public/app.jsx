@@ -170,6 +170,20 @@ const RigCard = ({ children, className = '' }) => {
   );
 };
 
+function createHistoryEntry(mediaInfo, mode, filename) {
+  const now = Date.now();
+  return {
+    id: `${now}-${Math.random().toString(36).slice(2, 8)}`,
+    title: mediaInfo.title,
+    uploader: mediaInfo.creator || mediaInfo.uploader,
+    platform: typeof mediaInfo.platform === 'string' ? mediaInfo.platform : 'unknown',
+    thumbnail: mediaInfo.thumbnail || null,
+    mode: mediaInfo.type || mode,
+    timestamp: now,
+    filename
+  };
+}
+
 // Main Savewave Application
 const SavewaveApp = () => {
   const [appVersion, setAppVersion] = useState(window.SavewaveConfig.version);
@@ -188,7 +202,7 @@ const SavewaveApp = () => {
   const [clientHistory, setClientHistory] = useState([]);
   const [visibleHistoryCount, setVisibleHistoryCount] = useState(HISTORY_PAGE_SIZE);
   const engineRef = useRef(window.SavewaveCore.createMediaEngine());
-  const [engineStatus, setEngineStatus] = useState({ state: 'checking', platform: engineRef.current.getPlatform(), version: null });
+  const [engineStatus, setEngineStatus] = useState({ state: 'checking', platform: 'web', version: null });
   const updateCheckInFlightRef = useRef(false);
   const lastUpdateCheckAtRef = useRef(0);
   const [updatingYtDlp, setUpdatingYtDlp] = useState(false);
@@ -198,7 +212,9 @@ const SavewaveApp = () => {
   const [updateProgress, setUpdateProgress] = useState(null);
   const [updateError, setUpdateError] = useState(null);
   const desktopSettingsRef = useRef(desktopSettings);
-  desktopSettingsRef.current = desktopSettings;
+  useEffect(() => {
+    desktopSettingsRef.current = desktopSettings;
+  }, [desktopSettings]);
   const activeJobRef = useRef(null);
   const lastEngineCheckRef = useRef(0);
   const engineRetryCountRef = useRef(0);
@@ -277,7 +293,7 @@ const SavewaveApp = () => {
             primaryAction: {
               label: 'INSTALL UPDATE',
               onClick: () => {
-                closeModal();
+                setModalConfig((prev) => ({ ...prev, isOpen: false }));
                 engine.downloadAndInstallUpdate(info).catch((err) => {
                   setUpdateError(String(err));
                   window.SavewaveCore.openExternal(info.downloadUrl || info.releaseUrl);
@@ -649,16 +665,7 @@ const SavewaveApp = () => {
       });
       setDownloadProgress(100);
 
-      saveToLocalHistory({
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        title: mediaInfo.title,
-        uploader: mediaInfo.creator || mediaInfo.uploader,
-        platform: typeof mediaInfo.platform === 'string' ? mediaInfo.platform : 'unknown',
-        thumbnail: mediaInfo.thumbnail || null,
-        mode: mediaInfo.type || mode,
-        timestamp: Date.now(),
-        filename: completed.filename
-      });
+      saveToLocalHistory(createHistoryEntry(mediaInfo, mode, completed.filename));
       const savedCount = completed.filenames?.length || 1;
       let completionMessage = savedCount > 1
         ? `${savedCount} items were saved to your Downloads folder.`

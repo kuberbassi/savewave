@@ -1,3 +1,4 @@
+use savewave_core::updater::{parse_checksum_for_asset, verify_embedded_manifest_signature};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
@@ -9,6 +10,8 @@ use tauri::{AppHandle, Emitter};
 
 pub const REPO_URL: &str = "https://github.com/kuberbassi/savewave";
 const LATEST_RELEASE_API: &str = "https://api.github.com/repos/kuberbassi/savewave/releases/latest";
+const MAX_MANIFEST_BYTES: usize = 1024 * 1024;
+const MAX_SIGNATURE_BYTES: usize = 4096;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -21,6 +24,10 @@ pub struct UpdateInfo {
     pub asset_name: Option<String>,
     pub asset_size: u64,
     pub sha256_digest: Option<String>,
+    #[serde(default)]
+    pub checksums_url: Option<String>,
+    #[serde(default)]
+    pub checksums_sig_url: Option<String>,
     pub notes: String,
 }
 
@@ -81,52 +88,67 @@ fn select_installer_asset(
         .or_else(|| pick(&|n| n.ends_with(".msi")))
 }
 
-fn find_checksum_in_manifest(manifest: &str, asset_name: &str) -> Option<String> {
-    for line in manifest.lines() {
-        let mut parts = line.split_whitespace();
-        let hash = parts.next()?;
-        let name = parts.next()?.trim_start_matches('*');
-        if hash.len() == 64
-            && hash.chars().all(|c| c.is_ascii_hexdigit())
-            && name.eq_ignore_ascii_case(asset_name)
-        {
-            return Some(hash.to_ascii_lowercase());
-        }
-    }
-    None
-}
-
-async fn fetch_fallback_sha256(
-    http: &reqwest::Client,
-    assets: &[serde_json::Value],
+async fn fetch_verified_manifest_hash(
+    client: &reqwest::Client,
+    checksums_url: &str,
+    sig_url: &str,
     asset_name: &str,
-    current_version: &str,
-) -> Option<String> {
-    let checksum_asset_url = assets.iter().find_map(|asset| {
-        let name = asset.get("name").and_then(|v| v.as_str())?;
-        if name.eq_ignore_ascii_case("checksums-sha256.txt") {
-            asset
-                .get("browser_download_url")
-                .and_then(|v| v.as_str())
-                .filter(|u| is_allowed_release_download_url(u))
-                .map(|s| s.to_string())
-        } else {
-            None
-        }
-    })?;
+) -> Result<String, String> {
+    if !is_allowed_release_download_url(checksums_url)
+        || !is_allowed_release_download_url(sig_url)
+    {
+        return Err("Checksums URL points outside the official Savewave repository".into());
+    }
 
-    let resp = http
-        .get(checksum_asset_url)
-        .header("User-Agent", format!("Savewave/{current_version}"))
-        .timeout(Duration::from_secs(15))
+    let sums_res = client
+        .get(checksums_url)
+        .timeout(Duration::from_secs(20))
         .send()
         .await
-        .ok()?;
-    if !resp.status().is_success() {
-        return None;
+        .map_err(|e| format!("Failed to fetch release checksums: {e}"))?;
+    if !is_allowed_release_download_url(sums_res.url().as_str()) {
+        return Err("Checksums download redirected to an untrusted host".into());
     }
-    let text = resp.text().await.ok()?;
-    find_checksum_in_manifest(&text, asset_name)
+    if !sums_res.status().is_success() {
+        return Err(format!("Checksums fetch returned HTTP {}", sums_res.status()));
+    }
+    let manifest_bytes = sums_res
+        .bytes()
+        .await
+        .map_err(|e| format!("Failed to read release checksums: {e}"))?;
+    if manifest_bytes.len() > MAX_MANIFEST_BYTES {
+        return Err("Checksums manifest exceeded size limit".into());
+    }
+
+    let sig_res = client
+        .get(sig_url)
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|e| format!("Failed to fetch checksum signature: {e}"))?;
+    if !is_allowed_release_download_url(sig_res.url().as_str()) {
+        return Err("Signature download redirected to an untrusted host".into());
+    }
+    if !sig_res.status().is_success() {
+        return Err(format!("Signature fetch returned HTTP {}", sig_res.status()));
+    }
+    let sig_bytes = sig_res
+        .bytes()
+        .await
+        .map_err(|e| format!("Failed to read checksum signature: {e}"))?;
+    if sig_bytes.len() > MAX_SIGNATURE_BYTES {
+        return Err("Checksum signature exceeded size limit".into());
+    }
+    let sig_text = std::str::from_utf8(&sig_bytes)
+        .map_err(|_| "Checksum signature is not valid UTF-8".to_string())?;
+
+    // Verify Ed25519 signature FIRST before trusting any hash from the manifest.
+    verify_embedded_manifest_signature(&manifest_bytes, sig_text)?;
+
+    let manifest_text = std::str::from_utf8(&manifest_bytes)
+        .map_err(|_| "Release checksums manifest is not valid UTF-8".to_string())?;
+    parse_checksum_for_asset(manifest_text, asset_name)
+        .ok_or_else(|| format!("Signed manifest does not contain a checksum for {asset_name}"))
 }
 
 pub async fn check_for_update(
@@ -182,16 +204,22 @@ pub async fn check_for_update(
         .unwrap_or(&[]);
 
     let chosen = select_installer_asset(assets);
-    let (asset_name, download_url, asset_size, mut sha256_digest) = match chosen {
+    let (asset_name, download_url, asset_size, sha256_digest) = match chosen {
         Some((name, url, sz, dig)) => (Some(name), Some(url), sz, dig),
         None => (None, None, 0, None),
     };
 
-    if sha256_digest.is_none() {
-        if let Some(ref name) = asset_name {
-            sha256_digest = fetch_fallback_sha256(http, assets, name, current_version).await;
-        }
-    }
+    let find_asset_url = |target_name: &str| -> Option<String> {
+        assets.iter().find_map(|asset| {
+            let name = asset.get("name").and_then(|v| v.as_str())?;
+            if name.eq_ignore_ascii_case(target_name) {
+                let url = asset.get("browser_download_url").and_then(|v| v.as_str())?;
+                is_allowed_release_download_url(url).then(|| url.to_string())
+            } else {
+                None
+            }
+        })
+    };
 
     Ok(UpdateInfo {
         current_version: current_version.to_string(),
@@ -202,6 +230,8 @@ pub async fn check_for_update(
         asset_name,
         asset_size,
         sha256_digest,
+        checksums_url: find_asset_url("checksums-sha256.txt"),
+        checksums_sig_url: find_asset_url("checksums-sha256.txt.sig"),
         notes,
     })
 }
@@ -255,11 +285,24 @@ pub async fn download_installer(
         .build()
         .map_err(|e| e.to_string())?;
 
+    let expected_sha256 = match (info.checksums_url.as_deref(), info.checksums_sig_url.as_deref()) {
+        (Some(sums_url), Some(sig_url)) => {
+            Some(fetch_verified_manifest_hash(&client, sums_url, sig_url, asset_name).await?)
+        }
+        _ => info.sha256_digest.clone(),
+    };
+    let expected_sha256 = expected_sha256.ok_or_else(|| {
+        "Release is missing both a signed checksum manifest and SHA-256 digest; refusing unverified install".to_string()
+    })?;
+
     let mut res = client
         .get(url)
         .send()
         .await
         .map_err(|e| format!("Installer download failed: {e}"))?;
+    if !is_allowed_release_download_url(res.url().as_str()) {
+        return Err("Installer download redirected to an untrusted host".into());
+    }
     if !res.status().is_success() {
         return Err(format!("Installer download returned HTTP {}", res.status()));
     }
@@ -335,12 +378,10 @@ pub async fn download_installer(
         return Err("Downloaded file is not a valid Windows installer".into());
     }
 
-    if let Some(expected) = &info.sha256_digest {
-        let actual = hex::encode(hasher.finalize());
-        if !actual.eq_ignore_ascii_case(expected) {
-            let _ = fs::remove_file(&part);
-            return Err("Installer SHA-256 verification failed".into());
-        }
+    let actual = hex::encode(hasher.finalize());
+    if !actual.eq_ignore_ascii_case(&expected_sha256) {
+        let _ = fs::remove_file(&part);
+        return Err("Installer SHA-256 verification failed".into());
     }
 
     if dest.exists() {
@@ -463,6 +504,9 @@ mod tests {
         assert!(is_allowed_release_download_url(
             "https://objects.githubusercontent.com/github-production-release-asset/123"
         ));
+        assert!(is_allowed_release_download_url(
+            "https://release-assets.githubusercontent.com/github-production-release-asset/456"
+        ));
         assert!(!is_allowed_release_download_url(
             "https://github.com/other/repo/releases/download/v2.0.5/Savewave.exe"
         ));
@@ -478,16 +522,16 @@ mod tests {
     fn checksum_manifest_lookup_matches_asset_name() {
         let hash = "a".repeat(64);
         let manifest = format!(
-            "{}  Savewave-2.0.5-android-universal.apk\n{}  Savewave-2.0.5-windows-x64-setup.exe\n",
+            "{}  Savewave-2.0.5-android-universal.apk\n{} *Savewave-2.0.5-windows-x64-setup.exe\n",
             "b".repeat(64),
             hash
         );
         assert_eq!(
-            find_checksum_in_manifest(&manifest, "Savewave-2.0.5-windows-x64-setup.exe"),
+            parse_checksum_for_asset(&manifest, "Savewave-2.0.5-windows-x64-setup.exe"),
             Some(hash)
         );
         assert_eq!(
-            find_checksum_in_manifest(&manifest, "Savewave-9.9.9-windows-x64-setup.exe"),
+            parse_checksum_for_asset(&manifest, "Savewave-9.9.9-windows-x64-setup.exe"),
             None
         );
     }

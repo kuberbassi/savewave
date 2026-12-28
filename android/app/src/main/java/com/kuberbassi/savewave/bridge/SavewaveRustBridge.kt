@@ -6,6 +6,7 @@ data class SourceDetection(
     val source: String,
     val unavailable: Boolean,
     val canonicalUrl: String,
+    val isStreamManifest: Boolean = false,
 )
 
 data class MatchOption(
@@ -69,6 +70,16 @@ object SavewaveRustBridge {
     @JvmStatic external fun nativeClassifyError(rawError: String): String
     @JvmStatic external fun nativeSanitizeFilename(rawName: String): String
     @JvmStatic external fun nativeFetchReleaseInfo(): String
+    @JvmStatic external fun nativeVerifyEd25519Spki(
+        message: ByteArray,
+        signature: ByteArray,
+        spkiDer: ByteArray,
+    ): Boolean
+
+    fun verifyEd25519Spki(message: ByteArray, signature: ByteArray, spkiDer: ByteArray): Boolean {
+        if (!ensureLoaded()) return false
+        return nativeVerifyEd25519Spki(message, signature, spkiDer)
+    }
 
     fun detectSource(url: String): SourceDetection {
         if (!ensureLoaded()) {
@@ -79,6 +90,7 @@ object SavewaveRustBridge {
             source = json.optString("source", "unknown"),
             unavailable = json.optBoolean("unavailable", false),
             canonicalUrl = json.optString("canonicalUrl", url.trim()),
+            isStreamManifest = json.optBoolean("isStreamManifest", false),
         )
     }
 

@@ -8,16 +8,19 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.kuberbassi.savewave.bridge.SavewaveRustBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.Base64
 
 data class AndroidUpdateInfo(
     val currentVersion: String,
@@ -28,6 +31,8 @@ data class AndroidUpdateInfo(
     val assetName: String?,
     val assetSize: Long,
     val sha256Digest: String?,
+    val checksumsUrl: String? = null,
+    val checksumsSigUrl: String? = null,
     val notes: String,
 )
 
@@ -51,6 +56,14 @@ object AppUpdater {
     private const val PREFS_NAME = "savewave_updater"
     private const val KEY_AUTO_UPDATE = "auto_update_enabled"
     private const val UPDATES_SUBDIR = "updates"
+    internal const val UPDATE_SIGNING_PUBLIC_KEY_B64 =
+        "MCowBQYDK2VwAyEASdO9y0w4N66P58C2CGnsgov3EvK5/cUUpYkQpHUP26Q="
+    // RFC 8410 DER SPKI prefix for a 32-byte raw Ed25519 public key.
+    internal val ED25519_SPKI_PREFIX = byteArrayOf(
+        0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+    )
+    private const val MAX_MANIFEST_BYTES = 1024 * 1024
+    private const val MAX_SIGNATURE_BYTES = 4096
 
     fun isAutoUpdateEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -120,10 +133,10 @@ object AppUpdater {
 
     fun findChecksumInManifest(manifest: String, assetName: String): String? {
         for (line in manifest.lineSequence()) {
-            val parts = line.trim().split(Regex("\\s+"))
+            val parts = line.trim().split(Regex("\\s+"), limit = 2)
             if (parts.size < 2) continue
             val hash = parts[0]
-            val name = parts[1].trimStart('*')
+            val name = parts[1].trimStart('*').substringAfterLast('/')
             if (hash.length == 64 && hash.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' } &&
                 name.equals(assetName, ignoreCase = true)
             ) {
@@ -133,32 +146,91 @@ object AppUpdater {
         return null
     }
 
-    private fun fetchFallbackChecksum(assets: JSONArray, assetName: String, currentVersion: String): String? {
-        var checksumUrl: String? = null
-        for (i in 0 until assets.length()) {
-            val asset = assets.optJSONObject(i) ?: continue
-            val name = asset.optString("name", "")
-            val url = asset.optString("browser_download_url", "")
-            if (name.equals("checksums-sha256.txt", ignoreCase = true) && isAllowedDownloadUrl(url)) {
-                checksumUrl = url
-                break
-            }
+    internal fun decodeSpkiPublicKey(spkiPubB64: String): ByteArray {
+        val spki = try {
+            Base64.getDecoder().decode(spkiPubB64.trim())
+        } catch (_: IllegalArgumentException) {
+            error("Embedded Ed25519 public key is invalid base64.")
         }
-        val target = checksumUrl ?: return null
-        return runCatching {
-            val conn = (URL(target).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000
-                readTimeout = 15_000
-                setRequestProperty("User-Agent", "Savewave/$currentVersion")
+        check(spki.size == 44 && spki.copyOfRange(0, 12).contentEquals(ED25519_SPKI_PREFIX)) {
+            "Embedded Ed25519 public key has unexpected DER SPKI header."
+        }
+        return spki
+    }
+
+    internal fun verifyEd25519Signature(
+        manifest: ByteArray,
+        sigB64: String,
+        spkiPubB64: String = UPDATE_SIGNING_PUBLIC_KEY_B64,
+        verifier: (message: ByteArray, signature: ByteArray, spkiDer: ByteArray) -> Boolean =
+            SavewaveRustBridge::verifyEd25519Spki,
+    ) {
+        val spki = decodeSpkiPublicKey(spkiPubB64)
+        val sig = try {
+            Base64.getDecoder().decode(sigB64.trim())
+        } catch (_: IllegalArgumentException) {
+            error("Update manifest signature is invalid base64.")
+        }
+        check(sig.size == 64 && verifier(manifest, sig, spki)) {
+            "Ed25519 signature verification failed for release checksums."
+        }
+    }
+
+    internal fun resolveExpectedSha256(
+        manifestBytes: ByteArray,
+        sigText: String,
+        assetName: String,
+        spkiPubB64: String = UPDATE_SIGNING_PUBLIC_KEY_B64,
+        verifier: (message: ByteArray, signature: ByteArray, spkiDer: ByteArray) -> Boolean =
+            SavewaveRustBridge::verifyEd25519Spki,
+    ): String {
+        // Verify Ed25519 signature FIRST before parsing or trusting any hash in the manifest.
+        verifyEd25519Signature(manifestBytes, sigText, spkiPubB64, verifier)
+        val manifestText = manifestBytes.toString(Charsets.UTF_8)
+        return findChecksumInManifest(manifestText, assetName)
+            ?: error("Signed manifest does not contain a checksum for $assetName.")
+    }
+
+    private fun fetchTrustedBytes(url: String, maxBytes: Int, label: String, currentVersion: String): ByteArray {
+        check(isAllowedDownloadUrl(url)) { "$label URL points outside the official Savewave repository." }
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Savewave/$currentVersion")
+        }
+        return try {
+            val code = conn.responseCode
+            val finalUrl = conn.url.toString()
+            check(isAllowedDownloadUrl(finalUrl)) { "$label download redirected to an untrusted host." }
+            check(code in 200..299) { "$label fetch returned HTTP $code." }
+            conn.inputStream.use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val read = input.read(buf)
+                    if (read <= 0) break
+                    total += read
+                    check(total <= maxBytes) { "$label exceeded size limit." }
+                    out.write(buf, 0, read)
+                }
+                out.toByteArray()
             }
-            try {
-                if (conn.responseCode !in 200..299) return@runCatching null
-                val text = conn.inputStream.bufferedReader().use { it.readText() }
-                findChecksumInManifest(text, assetName)
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrNull()
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun fetchVerifiedManifestHash(
+        checksumsUrl: String,
+        sigUrl: String,
+        assetName: String,
+        currentVersion: String,
+    ): String {
+        val manifestBytes = fetchTrustedBytes(checksumsUrl, MAX_MANIFEST_BYTES, "Checksums", currentVersion)
+        val sigBytes = fetchTrustedBytes(sigUrl, MAX_SIGNATURE_BYTES, "Signature", currentVersion)
+        return resolveExpectedSha256(manifestBytes, sigBytes.toString(Charsets.UTF_8), assetName)
     }
 
     suspend fun checkForUpdate(context: Context): Result<AndroidUpdateInfo> = withContext(Dispatchers.IO) {
@@ -184,8 +256,20 @@ object AppUpdater {
                 val notes = body.optString("body", "")
                 val assets = body.optJSONArray("assets") ?: JSONArray()
                 val chosen = selectApkAsset(assets)
-                val digest = chosen?.sha256Digest
-                    ?: chosen?.let { fetchFallbackChecksum(assets, it.name, currentVersion) }
+
+                var checksumsUrl: String? = null
+                var checksumsSigUrl: String? = null
+                for (i in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(i) ?: continue
+                    val name = asset.optString("name", "")
+                    val url = asset.optString("browser_download_url", "")
+                    if (name.equals("checksums-sha256.txt", ignoreCase = true) && isAllowedDownloadUrl(url)) {
+                        checksumsUrl = url
+                    }
+                    if (name.equals("checksums-sha256.txt.sig", ignoreCase = true) && isAllowedDownloadUrl(url)) {
+                        checksumsSigUrl = url
+                    }
+                }
 
                 AndroidUpdateInfo(
                     currentVersion = currentVersion,
@@ -195,7 +279,9 @@ object AppUpdater {
                     downloadUrl = chosen?.downloadUrl,
                     assetName = chosen?.name,
                     assetSize = chosen?.size ?: 0L,
-                    sha256Digest = digest,
+                    sha256Digest = chosen?.sha256Digest,
+                    checksumsUrl = checksumsUrl,
+                    checksumsSigUrl = checksumsSigUrl,
                     notes = notes,
                 )
             } finally {
@@ -225,6 +311,12 @@ object AppUpdater {
                 if (ch.isLetterOrDigit() || ch == '.' || ch == '-' || ch == '_') ch else '_'
             }.joinToString("")
 
+            val expectedSha256 = if (info.checksumsUrl != null && info.checksumsSigUrl != null) {
+                fetchVerifiedManifestHash(info.checksumsUrl, info.checksumsSigUrl, rawName, info.currentVersion)
+            } else {
+                info.sha256Digest
+            } ?: error("Release is missing both a signed checksum manifest and SHA-256 digest; refusing unverified install.")
+
             val updatesDir = File(context.cacheDir, UPDATES_SUBDIR).apply { mkdirs() }
             val dest = File(updatesDir, safeName)
             val part = File(updatesDir, "$safeName.part")
@@ -237,6 +329,8 @@ object AppUpdater {
             }
             try {
                 val code = conn.responseCode
+                val finalUrl = conn.url.toString()
+                check(isAllowedDownloadUrl(finalUrl)) { "APK download redirected to an untrusted host." }
                 if (code !in 200..299) error("APK download returned HTTP $code")
 
                 val totalBytes = conn.contentLengthLong.takeIf { it > 0L } ?: info.assetSize
@@ -280,13 +374,10 @@ object AppUpdater {
                     error("Downloaded file is not a valid Android APK.")
                 }
 
-                val expected = info.sha256Digest
-                if (!expected.isNullOrBlank()) {
-                    val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                    if (!actual.equals(expected, ignoreCase = true)) {
-                        part.delete()
-                        error("APK SHA-256 verification failed.")
-                    }
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!actual.equals(expectedSha256, ignoreCase = true)) {
+                    part.delete()
+                    error("APK SHA-256 verification failed.")
                 }
 
                 if (dest.exists()) dest.delete()

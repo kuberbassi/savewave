@@ -153,6 +153,7 @@ pub async fn cancel_download(
         .get_mut(&job_id)
         .ok_or_else(|| "DOWNLOAD_NOT_FOUND".to_string())?;
     job.progress.state = DownloadState::Cancelled;
+    job.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
     if let Some(mut child) = job.child.take() {
         let _ = child.kill().await;
     }
@@ -221,19 +222,24 @@ pub async fn authenticate_instagram(app: AppHandle) -> Result<bool, String> {
                     .unwrap_or(2_000_000_000);
 
                 for c in &cookies {
-                    let raw_domain = c.domain().unwrap_or("instagram.com");
+                    let sanitize_cookie_field = |v: &str| -> String {
+                        v.chars()
+                            .filter(|c| !matches!(c, '\t' | '\r' | '\n'))
+                            .collect()
+                    };
+                    let raw_domain = sanitize_cookie_field(c.domain().unwrap_or("instagram.com"));
                     let domain = if raw_domain.starts_with('.') {
-                        raw_domain.to_string()
+                        raw_domain
                     } else {
                         format!(".{raw_domain}")
                     };
                     let flag = if domain.starts_with('.') { "TRUE" } else { "FALSE" };
-                    let path = c.path().unwrap_or("/");
+                    let path = sanitize_cookie_field(c.path().unwrap_or("/"));
                     let secure = if c.secure().unwrap_or(true) { "TRUE" } else { "FALSE" };
                     lines.push(format!(
                         "{domain}\t{flag}\t{path}\t{secure}\t{fallback_exp}\t{}\t{}",
-                        c.name(),
-                        c.value()
+                        sanitize_cookie_field(c.name()),
+                        sanitize_cookie_field(c.value())
                     ));
                 }
 
