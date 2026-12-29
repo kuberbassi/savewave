@@ -11,7 +11,7 @@
     { name: 'DIRECT', label: 'Files & Torrents', capability: 'FAST + MAGNET', title: 'Direct multi-part files, streams, and built-in magnet/.torrent downloads on Windows' }
   ];
   window.SavewaveConfig = Object.freeze({
-    version: '2.0.18',
+    version: '2.0.19',
     websiteUrl: 'https://savewave.kuberbassi.com/',
     repositoryUrl: 'https://github.com/kuberbassi/savewave',
     releasesUrl: 'https://github.com/kuberbassi/savewave/releases',
