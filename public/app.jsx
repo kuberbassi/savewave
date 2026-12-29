@@ -277,7 +277,7 @@ const SUPPORTED_PLATFORMS_BASE = [
   { key: 'TWITTER', label: 'X', tag: 'Clips' },
   { key: 'FACEBOOK', label: 'Facebook', tag: 'Videos' },
   { key: 'THREADS', label: 'Threads', tag: 'Posts' },
-  { key: 'DIRECT', label: 'Direct Files', tag: 'MP4 · MP3 · ZIP' },
+  { key: 'DIRECT', label: 'Files & Cloud', tag: 'Drive · Docs · Dropbox · ROMs' },
   { key: 'STREAM', label: 'Streams', tag: 'M3U8 · MPD' }
 ];
 
@@ -298,6 +298,7 @@ const SavewaveApp = () => {
   const [visibleHistoryCount, setVisibleHistoryCount] = useState(HISTORY_PAGE_SIZE);
   const [queueData, setQueueData] = useState({ version: 1, maxConcurrent: 2, items: [] });
   const [queueBusy, setQueueBusy] = useState(false);
+  const [scanningPage, setScanningPage] = useState(false);
   const [showSupported, setShowSupported] = useState(false);
   const engineRef = useRef(window.SavewaveCore.createMediaEngine());
   const [engineStatus, setEngineStatus] = useState({ state: 'checking', platform: 'web', version: null });
@@ -652,6 +653,25 @@ const SavewaveApp = () => {
     if (!e.shiftKey) {
       e.preventDefault();
       handleSubmit();
+    }
+  };
+
+  const handleScanPageLinks = async () => {
+    if (!isDesktop || !singleUrl || scanningPage || queueBusy) return;
+    if (typeof engineRef.current?.queueScanPageLinks !== 'function') return;
+    setScanningPage(true);
+    try {
+      const found = await engineRef.current.queueScanPageLinks(singleUrl);
+      if (!found?.length) {
+        showAlert('No direct downloadable links found on that page.', 'SCAN');
+        return;
+      }
+      setInputText(found.join('\n'));
+      showAlert(`Found ${found.length} downloadable link(s). Review and click Download.`, 'SCAN');
+    } catch (err) {
+      showAlert(err?.message || 'Could not scan links on that webpage.', 'SCAN');
+    } finally {
+      setScanningPage(false);
     }
   };
 
@@ -1020,6 +1040,19 @@ const SavewaveApp = () => {
                       ) : (
                         <button type="button" onClick={clearInput} className="sw-icon-btn" title="Clear" aria-label="Clear input">
                           <PhIcon name="x" className="w-4 h-4" />
+                        </button>
+                      )}
+
+                      {!isMultiLink && isDesktop && platformInfo?.key === 'WEB' && (
+                        <button
+                          type="button"
+                          onClick={handleScanPageLinks}
+                          disabled={scanningPage || queueBusy || loading}
+                          className="sw-chip-btn"
+                          title="Scan webpage for downloadable files, archives, docs, and media links"
+                        >
+                          <PhIcon name="globe" className="w-3.5 h-3.5" />
+                          <span>{scanningPage ? 'Scanning…' : 'Scan page'}</span>
                         </button>
                       )}
 

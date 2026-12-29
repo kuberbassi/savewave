@@ -311,6 +311,7 @@ pub fn run() {
             commands::queue_remove,
             commands::queue_clear_completed,
             commands::queue_get_aria2_status,
+            commands::queue_scan_page_links,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Savewave desktop")

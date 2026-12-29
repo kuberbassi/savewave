@@ -479,8 +479,8 @@ const SUPPORTED_PLATFORMS_BASE = [{
   tag: 'Posts'
 }, {
   key: 'DIRECT',
-  label: 'Direct Files',
-  tag: 'MP4 · MP3 · ZIP'
+  label: 'Files & Cloud',
+  tag: 'Drive · Docs · Dropbox · ROMs'
 }, {
   key: 'STREAM',
   label: 'Streams',
@@ -510,6 +510,7 @@ const SavewaveApp = () => {
     items: []
   });
   const [queueBusy, setQueueBusy] = useState(false);
+  const [scanningPage, setScanningPage] = useState(false);
   const [showSupported, setShowSupported] = useState(false);
   const engineRef = useRef(window.SavewaveCore.createMediaEngine());
   const [engineStatus, setEngineStatus] = useState({
@@ -943,6 +944,24 @@ const SavewaveApp = () => {
       handleSubmit();
     }
   };
+  const handleScanPageLinks = async () => {
+    if (!isDesktop || !singleUrl || scanningPage || queueBusy) return;
+    if (typeof engineRef.current?.queueScanPageLinks !== 'function') return;
+    setScanningPage(true);
+    try {
+      const found = await engineRef.current.queueScanPageLinks(singleUrl);
+      if (!found?.length) {
+        showAlert('No direct downloadable links found on that page.', 'SCAN');
+        return;
+      }
+      setInputText(found.join('\n'));
+      showAlert(`Found ${found.length} downloadable link(s). Review and click Download.`, 'SCAN');
+    } catch (err) {
+      showAlert(err?.message || 'Could not scan links on that webpage.', 'SCAN');
+    } finally {
+      setScanningPage(false);
+    }
+  };
 
   // Unified smart submit: multi-link / direct / torrent -> queue immediately; single media -> preview
   const handleSubmit = async e => {
@@ -1347,7 +1366,16 @@ const SavewaveApp = () => {
   }, /*#__PURE__*/React.createElement(PhIcon, {
     name: "x",
     className: "w-4 h-4"
-  })), !isMultiLink && /*#__PURE__*/React.createElement(RigButton, {
+  })), !isMultiLink && isDesktop && platformInfo?.key === 'WEB' && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: handleScanPageLinks,
+    disabled: scanningPage || queueBusy || loading,
+    className: "sw-chip-btn",
+    title: "Scan webpage for downloadable files, archives, docs, and media links"
+  }, /*#__PURE__*/React.createElement(PhIcon, {
+    name: "globe",
+    className: "w-3.5 h-3.5"
+  }), /*#__PURE__*/React.createElement("span", null, scanningPage ? 'Scanning…' : 'Scan page')), !isMultiLink && /*#__PURE__*/React.createElement(RigButton, {
     variant: "red",
     type: "submit",
     disabled: primaryBtnDisabled,

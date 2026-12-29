@@ -8,9 +8,177 @@ use url::Url;
 fn direct_ext_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"(?i)\.(mp4|webm|mp3|m4a|aac|ogg|wav|flac|jpg|jpeg|png|webp|m3u8|mpd)(?:$|[?#])")
-            .unwrap()
+        Regex::new(
+            r"(?i)\.(mp4|webm|mkv|mov|avi|mp3|m4a|aac|ogg|opus|wav|flac|mid|midi|jpg|jpeg|png|webp|gif|svg|avif|heic|heif|tiff|tif|bmp|ico|psd|m3u8|mpd|srt|vtt|ass|otf|ttf|woff2|zip|7z|rar|tar|gz|tgz|xz|bz2|zst|iso|bin|cue|chd|img|dmg|nes|sfc|smc|gba|gb|gbc|nds|3ds|cia|n64|z64|rvz|wbfs|wua|wad|pbp|cso|nsp|xci|gen|sms|pce|ngp|ws|wsc|vpk|rom|ips|bps|sav|srm|pdf|doc|docx|xls|xlsx|ppt|pptx|csv|txt|epub|mobi|azw3|cbz|cbr|djvu|exe|msi|apk|aab|deb|rpm|appimage|pkg|jar|vsix|whl|wasm|blend|stl|glb|gltf)(?:$|[?#])",
+        )
+        .unwrap()
     })
+}
+
+fn href_attr_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r#"(?is)<a\b[^>]*?\bhref\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'=<>`]+))"#).unwrap()
+    })
+}
+
+fn gdrive_file_id_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^/file/d/([A-Za-z0-9_-]{10,})(?:/|$)").unwrap())
+}
+
+fn gdocs_id_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"^/(document|spreadsheets|presentation)/d/([A-Za-z0-9_-]{10,})(?:/|$)").unwrap()
+    })
+}
+
+/// Converts public Google Drive, Google Docs/Sheets/Slides, Dropbox, and GitHub blob
+/// share URLs into direct downloadable URLs. Only works for publicly accessible links.
+pub fn resolve_cloud_direct_url(value: &str) -> Option<(String, &'static str)> {
+    let url = normalize_url(value)?;
+    let raw_host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+    let host = raw_host.strip_prefix("www.").unwrap_or(&raw_host);
+
+    if host == "drive.google.com" {
+        if let Some(caps) = gdrive_file_id_re().captures(url.path()) {
+            let id = &caps[1];
+            return Some((
+                format!("https://drive.usercontent.google.com/download?id={id}&export=download&confirm=t"),
+                "Google Drive file",
+            ));
+        }
+        if matches!(url.path(), "/open" | "/uc") {
+            if let Some((_, id)) = url.query_pairs().find(|(k, v)| k == "id" && v.len() >= 10) {
+                return Some((
+                    format!("https://drive.usercontent.google.com/download?id={id}&export=download&confirm=t"),
+                    "Google Drive file",
+                ));
+            }
+        }
+    }
+
+    if host == "drive.usercontent.google.com" && url.path() == "/download" {
+        if url.query_pairs().any(|(k, v)| k == "id" && v.len() >= 10) {
+            return Some((url.to_string(), "Google Drive file"));
+        }
+    }
+
+    if host == "docs.google.com" {
+        if let Some(caps) = gdocs_id_re().captures(url.path()) {
+            let kind = &caps[1];
+            let id = &caps[2];
+            if url.path().ends_with("/export") {
+                return Some((url.to_string(), match kind {
+                    "spreadsheets" => "Google Sheet",
+                    "presentation" => "Google Slides",
+                    _ => "Google Doc",
+                }));
+            }
+            let (fmt, label) = match kind {
+                "spreadsheets" => ("xlsx", "Google Sheet"),
+                "presentation" => ("pptx", "Google Slides"),
+                _ => ("docx", "Google Doc"),
+            };
+            return Some((
+                format!("https://docs.google.com/{kind}/d/{id}/export?format={fmt}"),
+                label,
+            ));
+        }
+    }
+
+    // Public Dropbox share links (?dl=0 -> ?dl=1)
+    if host == "dropbox.com"
+        && (url.path().starts_with("/s/") || url.path().starts_with("/scl/fi/"))
+    {
+        let mut direct = url.clone();
+        let pairs: Vec<(String, String)> = direct
+            .query_pairs()
+            .filter(|(k, _)| k != "dl")
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect();
+        direct.query_pairs_mut().clear().extend_pairs(pairs).append_pair("dl", "1");
+        return Some((direct.to_string(), "Dropbox file"));
+    }
+
+    // GitHub file blob URLs -> raw.githubusercontent.com (when pointing to a downloadable extension)
+    if host == "github.com" {
+        let mut segs = url.path().trim_start_matches('/').splitn(5, '/');
+        if let (Some(owner), Some(repo), Some("blob"), Some(branch), Some(path)) =
+            (segs.next(), segs.next(), segs.next(), segs.next(), segs.next())
+        {
+            if !owner.is_empty() && !repo.is_empty() && !branch.is_empty() && direct_ext_re().is_match(path) {
+                return Some((
+                    format!("https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path}"),
+                    "GitHub file",
+                ));
+            }
+        }
+    }
+
+    None
+}
+
+/// Extracts public downloadable file, cloud-doc, archive/ROM, torrent, and magnet links
+/// from a webpage's HTML (JDownloader-style LinkGrabber without bypassing auth or CAPTCHAs).
+pub fn extract_download_links_from_html(html: &str, base_url: &str, max_links: usize) -> Vec<String> {
+    let base = Url::parse(base_url).ok();
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    let cap = max_links.clamp(1, 200);
+
+    for caps in href_attr_re().captures_iter(html) {
+        let raw = caps
+            .get(1)
+            .or_else(|| caps.get(2))
+            .or_else(|| caps.get(3))
+            .map(|m| m.as_str().trim())
+            .unwrap_or("");
+        if raw.is_empty() || raw.starts_with('#') {
+            continue;
+        }
+        let unescaped = raw.replace("&amp;", "&");
+        if is_magnet_url(&unescaped) {
+            if seen.insert(unescaped.clone()) {
+                out.push(unescaped);
+                if out.len() >= cap {
+                    break;
+                }
+            }
+            continue;
+        }
+        if unescaped.starts_with("javascript:") || unescaped.starts_with("mailto:") {
+            continue;
+        }
+        let resolved = match base.as_ref().and_then(|b| b.join(&unescaped).ok()) {
+            Some(u) => u,
+            None => match Url::parse(&unescaped) {
+                Ok(u) => u,
+                Err(_) => continue,
+            },
+        };
+        let resolved_str = resolved.to_string();
+        if validate_public_url(&resolved_str).is_err() {
+            continue;
+        }
+        let is_cloud = resolve_cloud_direct_url(&resolved_str).is_some();
+        let is_download = is_cloud
+            || is_torrent_url(&resolved_str)
+            || direct_ext_re().is_match(resolved.path());
+        if !is_download {
+            continue;
+        }
+        let canonical = canonical_media_url(&resolved_str);
+        if seen.insert(canonical.clone()) {
+            out.push(canonical);
+            if out.len() >= cap {
+                break;
+            }
+        }
+    }
+
+    out
 }
 
 fn stream_manifest_re() -> &'static Regex {
@@ -80,6 +248,9 @@ pub fn normalize_url(value: &str) -> Option<Url> {
 }
 
 pub fn canonical_media_url(value: &str) -> String {
+    if let Some((direct_url, _)) = resolve_cloud_direct_url(value) {
+        return direct_url;
+    }
     let Some(url) = normalize_url(value) else {
         return value.trim().to_string();
     };
@@ -93,6 +264,9 @@ pub fn canonical_media_url(value: &str) -> String {
 }
 
 pub fn detect_source(value: &str) -> MediaSource {
+    if resolve_cloud_direct_url(value).is_some() {
+        return MediaSource::Direct;
+    }
     let Some(url) = normalize_url(value) else {
         return MediaSource::Unknown;
     };
@@ -241,5 +415,123 @@ mod tests {
         assert!(is_aria2_link("magnet:?xt=urn:btih:abcdef"));
         assert!(is_aria2_link("https://example.com/archive.torrent"));
         assert!(!is_aria2_link("https://example.com/video.mp4"));
+    }
+
+    #[test]
+    fn resolves_public_google_drive_and_docs_links() {
+        assert_eq!(
+            resolve_cloud_direct_url("https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQr/view?usp=sharing").unwrap().0,
+            "https://drive.usercontent.google.com/download?id=1AbCdEfGhIjKlMnOpQr&export=download&confirm=t"
+        );
+        assert_eq!(
+            resolve_cloud_direct_url("https://drive.google.com/open?id=1AbCdEfGhIjKlMnOpQr").unwrap().0,
+            "https://drive.usercontent.google.com/download?id=1AbCdEfGhIjKlMnOpQr&export=download&confirm=t"
+        );
+        assert_eq!(
+            resolve_cloud_direct_url("https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQr/edit").unwrap().0,
+            "https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQr/export?format=docx"
+        );
+        assert_eq!(
+            resolve_cloud_direct_url("https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQr/edit#gid=0").unwrap().0,
+            "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQr/export?format=xlsx"
+        );
+        assert_eq!(
+            resolve_cloud_direct_url("https://docs.google.com/presentation/d/1AbCdEfGhIjKlMnOpQr/edit").unwrap().0,
+            "https://docs.google.com/presentation/d/1AbCdEfGhIjKlMnOpQr/export?format=pptx"
+        );
+        assert_eq!(detect_source("https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQr/view"), MediaSource::Direct);
+        assert_eq!(detect_source("https://archive.org/download/homebrew/demo.gba"), MediaSource::Direct);
+        assert_eq!(detect_source("https://example.com/builds/game.zip"), MediaSource::Direct);
+        assert_eq!(detect_source("https://example.com/docs/manual.pdf"), MediaSource::Direct);
+    }
+
+    #[test]
+    fn extracts_download_links_from_public_html() {
+        let html = r#"
+          <a href="/files/demo.zip">ZIP</a>
+          <a href="https://example.org/roms/homebrew.nds">ROM</a>
+          <a href="https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQr/view">Drive</a>
+          <a href="https://127.0.0.1/secret.zip">Local</a>
+          <a href="magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&amp;dn=ISO">Magnet</a>
+          <a href="/files/demo.zip">Duplicate</a>
+          <a href="/about">Page</a>
+        "#;
+        let links = extract_download_links_from_html(html, "https://archive.example.com/list/", 50);
+        assert_eq!(links.len(), 4);
+        assert!(links.contains(&"https://archive.example.com/files/demo.zip".to_string()));
+        assert!(links.contains(&"https://example.org/roms/homebrew.nds".to_string()));
+        assert!(links.contains(&"https://drive.usercontent.google.com/download?id=1AbCdEfGhIjKlMnOpQr&export=download&confirm=t".to_string()));
+        assert!(links.contains(&"magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=ISO".to_string()));
+    }
+
+    #[test]
+    fn recognizes_every_supported_file_format_family() {
+        let cases = [
+            // Video & audio
+            "clip.mp4", "movie.mkv", "reel.mov", "old.avi", "vid.webm",
+            "song.mp3", "voice.m4a", "stream.aac", "track.ogg", "chat.opus", "lossless.flac", "sfx.wav", "tune.mid",
+            // Images, design & subtitles
+            "pic.jpg", "pic.jpeg", "art.png", "web.webp", "anim.gif", "logo.svg", "modern.avif", "phone.heic", "scan.tiff", "raw.psd", "subs.srt", "cap.vtt", "anime.ass",
+            // Fonts & 3D
+            "ui.ttf", "ui.otf", "ui.woff2", "scene.blend", "print.stl", "mesh.glb", "mesh.gltf",
+            // Archives
+            "pack.zip", "pack.7z", "pack.rar", "src.tar", "src.gz", "src.tgz", "src.xz", "src.bz2", "src.zst",
+            // Disk images & retro ROMs
+            "linux.iso", "disc.bin", "disc.cue", "arcade.chd", "card.img", "mac.dmg",
+            "game.nes", "game.sfc", "game.smc", "game.gba", "game.gb", "game.gbc", "game.nds", "game.3ds", "game.cia",
+            "game.n64", "game.z64", "game.rvz", "game.wbfs", "game.wua", "game.wad", "game.pbp", "game.cso",
+            "game.nsp", "game.xci", "game.gen", "game.sms", "game.pce", "game.ngp", "game.ws", "game.wsc", "game.vpk",
+            "game.rom", "patch.ips", "patch.bps", "slot.sav", "slot.srm",
+            // Docs, eBooks & comics
+            "report.pdf", "paper.doc", "paper.docx", "sheet.xls", "sheet.xlsx", "deck.ppt", "deck.pptx",
+            "data.csv", "notes.txt", "book.epub", "book.mobi", "book.azw3", "comic.cbz", "comic.cbr", "scan.djvu",
+            // Installers & dev packages
+            "app.exe", "setup.msi", "phone.apk", "bundle.aab", "pkg.deb", "pkg.rpm", "tool.appimage", "mac.pkg",
+            "mod.jar", "ext.vsix", "lib.whl", "core.wasm",
+            // Streams
+            "live.m3u8", "dash.mpd",
+        ];
+        for file in cases {
+            let url = format!("https://cdn.example.com/files/{file}?dl=1#top");
+            assert_eq!(
+                detect_source(&url),
+                MediaSource::Direct,
+                "Expected Direct detection for {file}"
+            );
+        }
+        // Regular web pages must NOT falsely match as Direct files.
+        assert_eq!(detect_source("https://example.com/articles/top-10-games"), MediaSource::Unknown);
+        assert_eq!(detect_source("https://example.com/about.html"), MediaSource::Unknown);
+    }
+
+    #[test]
+    fn resolves_dropbox_github_blob_and_existing_cloud_exports() {
+        assert_eq!(
+            resolve_cloud_direct_url("https://www.dropbox.com/s/abc123/archive.zip?dl=0").unwrap().0,
+            "https://www.dropbox.com/s/abc123/archive.zip?dl=1"
+        );
+        assert_eq!(
+            resolve_cloud_direct_url("https://www.dropbox.com/scl/fi/xyz789/notes.pdf?rlkey=tok&dl=0").unwrap().0,
+            "https://www.dropbox.com/scl/fi/xyz789/notes.pdf?rlkey=tok&dl=1"
+        );
+        assert_eq!(
+            resolve_cloud_direct_url("https://github.com/kuberbassi/plico/blob/main/docs/guide.pdf").unwrap().0,
+            "https://raw.githubusercontent.com/kuberbassi/plico/main/docs/guide.pdf"
+        );
+        // Non-downloadable GitHub source code page should not convert automatically
+        assert!(resolve_cloud_direct_url("https://github.com/kuberbassi/plico/blob/main/README.md").is_none());
+        // Already-exported Google Docs URL preserves requested format (e.g. pdf)
+        assert_eq!(
+            resolve_cloud_direct_url("https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQr/export?format=pdf").unwrap().0,
+            "https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQr/export?format=pdf"
+        );
+        assert_eq!(
+            detect_source("https://www.dropbox.com/s/abc123/demo.gba?dl=0"),
+            MediaSource::Direct
+        );
+        assert_eq!(
+            detect_source("https://github.com/kuberbassi/plico/blob/main/release.zip"),
+            MediaSource::Direct
+        );
     }
 }
