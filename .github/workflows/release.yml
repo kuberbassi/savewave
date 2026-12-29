@@ -269,11 +269,23 @@ jobs:
         with:
           subject-path: release-artifacts/*
 
-      - name: Create tag and publish GitHub Release
+      - name: Create and push git tag
+        shell: bash
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Tag ${TAG} already exists on origin."
+          else
+            git tag "$TAG" "${{ github.sha }}"
+            git push origin "refs/tags/${TAG}"
+          fi
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare.outputs.tag }}
-          target_commitish: ${{ github.sha }}
           name: Savewave ${{ needs.prepare.outputs.tag }}
           generate_release_notes: true
           files: release-artifacts/*
