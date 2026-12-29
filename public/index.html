@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Savewave | Media Downloader for Windows and Android</title>
-  <meta name="description" content="Savewave is a Rust-powered media downloader for Windows and Android. Preview supported links, match Spotify tracks, and save with automatic quality selection.">
+  <meta name="description" content="Savewave is a fast, private Rust-powered downloader for Windows and Android. Save videos, music, Spotify matches, public Google Drive/Docs/Dropbox links, 90+ file formats, streams, and torrents on Windows.">
   <meta name="author" content="Kuber Bassi">
   <meta name="creator" content="Kuber Bassi">
   <meta name="publisher" content="Savewave">
@@ -28,7 +28,7 @@
   <meta property="og:url" content="https://savewave.kuberbassi.com/">
   <meta property="og:locale" content="en_US">
   <meta property="og:title" content="Savewave | Media Downloader for Windows and Android">
-  <meta property="og:description" content="Save supported media locally on Windows and Android with Rust, yt-dlp, and automatic quality selection.">
+  <meta property="og:description" content="Save videos, music, public Google Drive/Docs/Dropbox links, 90+ file formats, streams, and Windows torrents locally with Rust and yt-dlp.">
   <meta property="og:site_name" content="Savewave">
   <meta property="og:image" content="https://savewave.kuberbassi.com/Savewave-embed.png">
   <meta property="og:image:secure_url" content="https://savewave.kuberbassi.com/Savewave-embed.png">
@@ -40,7 +40,7 @@
   <!-- Twitter / X -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Savewave | Media Downloader for Windows and Android">
-  <meta name="twitter:description" content="Save supported media locally on Windows and Android with Rust, yt-dlp, and automatic quality selection.">
+  <meta name="twitter:description" content="Save videos, music, public Google Drive/Docs/Dropbox links, 90+ file formats, streams, and Windows torrents locally with Rust and yt-dlp.">
   <meta name="twitter:image" content="https://savewave.kuberbassi.com/Savewave-embed.png">
   <meta name="twitter:image:alt" content="Savewave | Media Downloader for Windows and Android">
 
@@ -58,14 +58,17 @@
     "screenshot": "https://savewave.kuberbassi.com/Savewave-embed.png",
     "applicationCategory": "MultimediaApplication",
     "operatingSystem": "Windows 10, Windows 11, Android 10+",
-    "description": "Savewave is a Rust-powered media saving app for Windows and Android with local processing, Spotify track matching, and automatic quality selection.",
+    "description": "Savewave is a Rust-powered media and file saving app for Windows and Android with local processing, Spotify track matching, 90+ direct and cloud formats, and built-in aria2c torrents on Windows.",
     "isAccessibleForFree": true,
     "featureList": [
-      "Automatic source detection and quality selection",
+      "Automatic source detection, smart single/multi-link input, and quality selection",
       "Spotify track matching to available YouTube recordings",
-      "Shared Rust core with Windows and Android apps",
-      "On-device public video, audio, and image processing",
-      "On-device bounded history"
+      "YouTube, Reddit, Instagram Reels, X/Twitter, Facebook, Threads, and SoundCloud support",
+      "Public Google Drive, Docs/Sheets/Slides, Dropbox, and GitHub raw file downloads",
+      "90+ direct file formats including archives, ROMs, eBooks, docs, installers, and media",
+      "Up to 16-connection direct downloads, webpage link scanning, and aria2c torrents on Windows",
+      "Shared Rust core across Windows (Tauri + React) and Android (Kotlin + Compose)",
+      "Ed25519-signed automatic updates and on-device bounded history"
     ],
     "author": {
       "@type": "Person",
@@ -93,7 +96,7 @@
 <body class="bg-[#e03d27] text-white min-h-screen relative overflow-x-hidden antialiased">
 
   <div id="root"></div>
-  <noscript><main><h1>Savewave for Windows and Android</h1><p>Savewave is a Rust-powered media saving app. Preview supported YouTube, Instagram Reel, SoundCloud, Spotify track and direct media links, then save available media locally with automatic quality selection.</p><p>Spotify tracks are matched to available YouTube recordings. The website is an app download page; extraction runs in the installed apps.</p><p><a href="https://github.com/kuberbassi/savewave/releases/latest">Download Savewave</a> · <a href="https://github.com/kuberbassi/savewave">Read the documentation</a></p></main></noscript>
+  <noscript><main><h1>Savewave for Windows and Android</h1><p>Savewave is a Rust-powered media and file saving app. Save YouTube, Spotify, SoundCloud, Reddit, Instagram Reels, X/Twitter, Facebook, Threads, public Google Drive/Docs/Dropbox/GitHub links, 90+ file formats, HLS/DASH streams, and built-in aria2c torrents on Windows.</p><p>Spotify tracks are matched to available YouTube recordings. The website is an app download page; extraction runs in the installed apps.</p><p><a href="https://github.com/kuberbassi/savewave/releases/latest">Download Savewave</a> · <a href="https://github.com/kuberbassi/savewave">Read the documentation</a></p></main></noscript>
 
   <!-- Lightweight installation landing page -->
   <script src="landing.js"></script>

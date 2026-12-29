@@ -36,9 +36,12 @@
 | SoundCloud | Audio | Windows & Android |
 | Threads | Videos & posts | Windows & Android |
 | Spotify | Smart track matching to available audio | Windows & Android |
-| Direct files & streams | Videos, audio, images, files, and HLS/DASH streams | Windows & Android |
-| Magnet & `.torrent` links | Built-in `aria2` engine (nothing extra to install) | Windows |
-| Batch Downloads queue | Multiple links at once with pause/resume | Windows |
+| Google Drive & Docs | Public files, Docs (`.docx`), Sheets (`.xlsx`), Slides (`.pptx`) | Windows & Android |
+| Dropbox & GitHub | Public Dropbox shares (`?dl=1`) & GitHub raw files | Windows & Android |
+| Direct files & streams | 90+ formats (archives, ROMs, docs, eBooks, installers, media) & HLS/DASH | Windows & Android |
+| Webpage LinkGrabber | Scan a webpage (`Scan page`) for downloadable links | Windows |
+| Magnet & `.torrent` links | Built-in `aria2` engine (nothing extra to install) | Windows only |
+| Batch Downloads queue | Paste multiple links (one per line) with pause/resume | Windows only |
 
 ## How it works
 
@@ -111,13 +114,13 @@ npm run tauri:dev
 <details>
 <summary>Release and signing</summary>
 
-Pushing to `main` runs the automated [release workflow](.github/workflows/release.yml), which computes the next patch version, bundles `yt-dlp`/`ffmpeg`/`aria2c` on Windows, builds the signed Android ARM64 APK, generates SHA-256 checksums + Ed25519 signature + SLSA build provenance attestation, and publishes everything to GitHub Releases.
+Pushing `main` to the `release` branch runs the automated [release workflow](.github/workflows/release.yml), which computes the next patch version, bundles `yt-dlp`/`ffmpeg`/`aria2c` on Windows, builds the signed Android ARM64 APK (intentionally excluding torrents/`aria2c`), generates SHA-256 checksums + Ed25519 signature + SLSA build provenance attestation, and publishes everything to GitHub Releases.
 
-Android signing requires these GitHub Actions secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_STORE_PASSWORD`, and `ANDROID_KEY_PASSWORD`.
+Android signing requires these GitHub Actions secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD` (fallback: `ANDROID_STORE_PASSWORD`), and `ANDROID_KEY_PASSWORD`.
 
 For a local signed Android build, set `SAVEWAVE_ANDROID_KEYSTORE`, `SAVEWAVE_ANDROID_KEY_ALIAS`, `SAVEWAVE_ANDROID_STORE_PASSWORD`, and `SAVEWAVE_ANDROID_KEY_PASSWORD`.
 
-To release, update `RELEASE_NOTES.md` and the version in `package.json`, `Cargo.toml`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `crates/savewave-core/src/lib.rs`, `android/app/build.gradle` (including `versionCode`), `android/.../SavewaveApp.kt`, `public/config.js`, and `public/client-version.json`. Rebuild the web assets, run the checks, commit, and push the version tag.
+The release workflow stamps version files back to `main` automatically (`[skip ci]`).
 
 </details>
 

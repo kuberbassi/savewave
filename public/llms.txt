@@ -1,12 +1,13 @@
 # Savewave
 
-> Savewave is a Rust-powered media saving app for Windows and Android. Its website is an installation landing page, not a web extraction service.
+> Savewave is a Rust-powered media and file saving app for Windows and Android. Its website is an installation landing page, not a web extraction service.
 
-- Workflow: paste or share a supported link, resolve and preview its metadata, choose audio or video where supported, then save locally.
-- Sources: YouTube videos and Shorts, Instagram Reels, SoundCloud, individual Spotify tracks through matching, and direct video, audio and image files. Instagram may require authentication.
-- Spotify: the Rust core compares public track metadata with available YouTube Music and catalog results; it may select a match, ask for a choice, or reject an uncertain result. Audio is not downloaded from Spotify.
-- Quality: yt-dlp selects available formats automatically for supported sources. Direct media files use a direct download path.
-- Architecture: Tauri and React on Windows; Kotlin and Compose on Android; shared Rust core. Processing and history are local, but source and matching services receive device requests.
+- Workflow: paste or share a supported link (or paste multiple lines on Windows). Direct and cloud files download right away; media links resolve to a preview with Video/Audio selection where supported.
+- Media sources: YouTube videos & Shorts, SoundCloud, Reddit, Instagram Reels (optional local login), X/Twitter (optional local login), Facebook (optional local login), Threads, and Spotify tracks via smart matching.
+- Cloud & direct files (90+ formats): public Google Drive, Google Docs/Sheets/Slides (exported to `.docx`/`.xlsx`/`.pptx`), Dropbox (`?dl=0` to `?dl=1`), GitHub `/blob/` raw files, archives, ROMs/disk images, docs, eBooks, comics, installers, dev packages, images, audio, video, and HLS/DASH (`.m3u8`/`.mpd`) streams.
+- Windows-only power features: up to 16-connection direct downloads with pause/resume, webpage LinkGrabber (`Scan page`), batch multi-link queue, and built-in `aria2c` for magnet/`.torrent` links. Android intentionally omits torrents/`aria2c`.
+- Security & updates: local processing and bounded on-device history, SSRF private-IP blocking, `text/html` cloud login guard, Ed25519-signed SHA-256 release checksums, and automatic app + `yt-dlp` updates.
+- Architecture: Tauri + React on Windows; Kotlin + Jetpack Compose on Android; shared Rust core (`savewave-core`).
 
 ## Links
 
