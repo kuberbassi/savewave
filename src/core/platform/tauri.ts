@@ -154,4 +154,7 @@ export class TauriMediaEngine implements MediaEngine {
   async queueGetAria2Status(): Promise<Aria2Status> {
     return invokeTauri<Aria2Status>('queue_get_aria2_status');
   }
+  async queueScanPageLinks(url: string): Promise<string[]> {
+    return invokeTauri<string[]>('queue_scan_page_links', { url });
+  }
 }

@@ -216,6 +216,9 @@ pub fn parse_batch_urls(raw: &str) -> Vec<String> {
 
 pub fn derive_queue_title(url: &str) -> String {
     let trimmed = url.trim();
+    if let Some((_, label)) = crate::sources::resolve_cloud_direct_url(trimmed) {
+        return label.to_string();
+    }
     if let Some(dn_pos) = trimmed.to_ascii_lowercase().find("dn=") {
         let rest = &trimmed[dn_pos + 3..];
         let raw_dn = rest.split('&').next().unwrap_or("");
@@ -348,8 +351,14 @@ mod tests {
     #[test]
     fn classifies_engines_accurately() {
         assert_eq!(classify_queue_engine("https://cdn.example.com/clip.mp4"), QueueEngine::Direct);
+        assert_eq!(classify_queue_engine("https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQr/view"), QueueEngine::Direct);
+        assert_eq!(classify_queue_engine("https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQr/edit"), QueueEngine::Direct);
+        assert_eq!(classify_queue_engine("https://www.dropbox.com/s/abc123/pack.zip?dl=0"), QueueEngine::Direct);
+        assert_eq!(classify_queue_engine("https://github.com/kuberbassi/plico/blob/main/release.apk"), QueueEngine::Direct);
+        assert_eq!(classify_queue_engine("https://example.org/roms/homebrew.nds"), QueueEngine::Direct);
         assert_eq!(classify_queue_engine("https://cdn.example.com/live/master.m3u8"), QueueEngine::YtDlp);
         assert_eq!(classify_queue_engine("https://youtu.be/dQw4w9WgXcQ"), QueueEngine::YtDlp);
+        assert_eq!(classify_queue_engine("https://open.spotify.com/track/1EwIdgeVfiXTIDfFHpgqfI"), QueueEngine::YtDlp);
         assert_eq!(classify_queue_engine("magnet:?xt=urn:btih:0123456789abcdef"), QueueEngine::Aria2);
         assert_eq!(classify_queue_engine("https://example.com/distro.torrent"), QueueEngine::Aria2);
     }

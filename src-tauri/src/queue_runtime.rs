@@ -123,30 +123,31 @@ impl QueueManager {
 
         let snapshot = {
             let mut guard = self.data.lock().await;
-            for url in urls {
+            for raw_url in urls {
                 if guard.items.len() >= MAX_QUEUE_ITEMS {
                     rejected.push("Queue limit reached (200 items). Clear completed items first.".to_string());
                     break;
                 }
-                if is_aria2_link(&url) {
-                    // Valid magnet or http(s) .torrent link
-                    if !url.to_ascii_lowercase().starts_with("magnet:?")
-                        && validate_public_url(&url).is_err()
+                let url = if is_aria2_link(&raw_url) {
+                    if !raw_url.to_ascii_lowercase().starts_with("magnet:?")
+                        && validate_public_url(&raw_url).is_err()
                     {
-                        rejected.push(url);
+                        rejected.push(raw_url);
                         continue;
                     }
+                    raw_url
                 } else {
-                    if validate_public_url(&url).is_err() {
-                        rejected.push(url);
+                    if validate_public_url(&raw_url).is_err() {
+                        rejected.push(raw_url);
                         continue;
                     }
-                    let source = detect_source(&url);
-                    if is_unavailable_source(source, Some(&url)) {
-                        rejected.push(url);
+                    let source = detect_source(&raw_url);
+                    if is_unavailable_source(source, Some(&raw_url)) {
+                        rejected.push(raw_url);
                         continue;
                     }
-                }
+                    canonical_media_url(&raw_url)
+                };
 
                 let engine = classify_queue_engine(&url);
                 let title = derive_queue_title(&url);

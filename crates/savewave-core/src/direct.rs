@@ -12,11 +12,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-pub const SEGMENT_THRESHOLD_BYTES: u64 = 4 * 1024 * 1024; // 4 MiB
-pub const DEFAULT_CONNECTIONS: usize = 6;
+pub const SEGMENT_THRESHOLD_BYTES: u64 = 2 * 1024 * 1024; // 2 MiB
+pub const DEFAULT_CONNECTIONS: usize = 12;
 pub const MAX_SEGMENT_RETRIES: u32 = 3;
 const MAX_REDIRECTS: usize = 10;
-const WRITE_COALESCE_BYTES: usize = 128 * 1024;
+const WRITE_COALESCE_BYTES: usize = 512 * 1024;
 
 #[derive(Debug, Clone)]
 pub struct DirectProbe {
@@ -143,7 +143,7 @@ pub fn compute_segments(total_bytes: u64, connections: usize) -> Vec<(u64, u64)>
     if total_bytes == 0 {
         return Vec::new();
     }
-    let count = connections.clamp(1, 8).min(total_bytes as usize) as u64;
+    let count = connections.clamp(1, 16).min(total_bytes as usize) as u64;
     let base = total_bytes / count;
     let rem = total_bytes % count;
     let mut segments = Vec::with_capacity(count as usize);
@@ -282,6 +282,27 @@ fn ensure_filename_extension(stem_or_name: &str, url: &str) -> String {
 }
 
 fn fallback_filename_from_url(url: &str) -> String {
+    if let Ok(parsed) = url::Url::parse(url) {
+        let host = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
+        if host == "docs.google.com" {
+            let fmt = parsed
+                .query_pairs()
+                .find(|(k, _)| k == "format")
+                .map(|(_, v)| v.into_owned())
+                .unwrap_or_else(|| "docx".to_string());
+            let base = if parsed.path().starts_with("/spreadsheets/") {
+                "google-sheet"
+            } else if parsed.path().starts_with("/presentation/") {
+                "google-slides"
+            } else {
+                "google-doc"
+            };
+            return sanitize_filename(&format!("{base}.{fmt}"), 120);
+        }
+        if host == "drive.usercontent.google.com" && parsed.path() == "/download" {
+            return "google-drive-file.bin".to_string();
+        }
+    }
     url::Url::parse(url)
         .ok()
         .and_then(|parsed| {
@@ -292,6 +313,15 @@ fn fallback_filename_from_url(url: &str) -> String {
                 .map(|s| sanitize_filename(&percent_decode(s), 120))
         })
         .unwrap_or_else(|| "direct-media.bin".to_string())
+}
+
+fn is_cloud_html_block(url: &url::Url, content_type: &str) -> bool {
+    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+    let ct = content_type.to_ascii_lowercase();
+    (host.ends_with("google.com")
+        || host.ends_with("googleusercontent.com")
+        || host.ends_with("dropbox.com"))
+        && ct.contains("text/html")
 }
 
 pub async fn probe_direct(client: &Client, url: &str) -> Result<DirectProbe, SavewaveError> {
@@ -590,6 +620,18 @@ async fn download_single_stream(
         return Err(SavewaveError::new(
             ErrorCode::DownloadFailed,
             format!("HTTP error {}", resp.status().as_u16()),
+        ));
+    }
+
+    let content_type = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    if is_cloud_html_block(resp.url(), content_type) {
+        return Err(SavewaveError::new(
+            ErrorCode::DownloadFailed,
+            "This cloud link is private or returned a web page instead of a file. Set sharing to 'Anyone with the link'.",
         ));
     }
 
@@ -1106,5 +1148,75 @@ mod tests {
         assert!(err.is_err());
         server.abort();
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn sixteen_connection_parallel_download_reassembles_exact_bytes() {
+        let size = 512 * 1024; // 512 KiB split cleanly across 16 connections
+        let payload: Vec<u8> = (0..size).map(|i| ((i * 53 + 11) % 251) as u8).collect();
+        let (url, server) = spawn_mock_http_server(
+            Arc::new(payload.clone()),
+            true,
+            Some("attachment; filename*=UTF-8''Retro%20Game%20Demo.gba"),
+        )
+        .await;
+
+        let dir = unique_test_dir("seg16-test");
+        let mut cfg = DirectDownloadConfig::new(url, dir.clone());
+        cfg.connections = 16;
+        cfg.segment_threshold_bytes = 1024;
+
+        let outcome = download_direct_inner(cfg, Arc::new(AtomicBool::new(false)), None, false)
+            .await
+            .unwrap();
+        assert_eq!(outcome.connections_used, 16);
+        assert_eq!(outcome.filename, "Retro Game Demo.gba");
+        assert_eq!(fs::read(&outcome.path).unwrap(), payload);
+
+        server.abort();
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cloud_html_block_and_fallback_filenames_work() {
+        assert!(is_cloud_html_block(
+            &url::Url::parse("https://drive.usercontent.google.com/download?id=abc").unwrap(),
+            "text/html; charset=utf-8"
+        ));
+        assert!(is_cloud_html_block(
+            &url::Url::parse("https://accounts.google.com/ServiceLogin").unwrap(),
+            "text/html"
+        ));
+        assert!(is_cloud_html_block(
+            &url::Url::parse("https://www.dropbox.com/s/abc/file.zip?dl=1").unwrap(),
+            "text/html; charset=utf-8"
+        ));
+        assert!(!is_cloud_html_block(
+            &url::Url::parse("https://drive.usercontent.google.com/download?id=abc").unwrap(),
+            "application/octet-stream"
+        ));
+        assert_eq!(
+            fallback_filename_from_url("https://docs.google.com/document/d/1234567890/export?format=docx"),
+            "google-doc.docx"
+        );
+        assert_eq!(
+            fallback_filename_from_url("https://docs.google.com/spreadsheets/d/1234567890/export?format=xlsx"),
+            "google-sheet.xlsx"
+        );
+        assert_eq!(
+            fallback_filename_from_url("https://docs.google.com/presentation/d/1234567890/export?format=pptx"),
+            "google-slides.pptx"
+        );
+        assert_eq!(
+            fallback_filename_from_url("https://drive.usercontent.google.com/download?id=1234567890&export=download&confirm=t"),
+            "google-drive-file.bin"
+        );
+    }
+
+    #[test]
+    fn compute_segments_allows_up_to_16_and_clamps_higher() {
+        assert_eq!(compute_segments(1024 * 1024, 16).len(), 16);
+        assert_eq!(compute_segments(1024 * 1024, 64).len(), 16);
+        assert_eq!(compute_segments(5, 16).len(), 5);
     }
 }

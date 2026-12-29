@@ -280,6 +280,54 @@ pub async fn queue_get_aria2_status(state: State<'_, AppState>) -> Result<Aria2S
 }
 
 #[tauri::command]
+pub async fn queue_scan_page_links(url: String) -> Result<Vec<String>, String> {
+    let parsed = savewave_core::sources::validate_public_url(&url)
+        .map_err(|e| e.message().to_string())?;
+    let client = savewave_core::direct::build_safe_client(15, "Savewave/2.0")
+        .map_err(|e| e.message().to_string())?;
+    let mut resp = client
+        .get(parsed)
+        .header("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1")
+        .send()
+        .await
+        .map_err(|e| format!("Failed to fetch webpage: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("Webpage returned HTTP {}", resp.status().as_u16()));
+    }
+    let content_type = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !content_type.contains("text/html") && !content_type.contains("application/xhtml+xml") {
+        return Err("URL is not an HTML webpage; paste it directly to download.".to_string());
+    }
+    let final_url = resp.url().as_str().to_string();
+    const MAX_HTML_BYTES: usize = 2 * 1024 * 1024;
+    let mut buf = Vec::new();
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|e| format!("Failed reading webpage: {e}"))?
+    {
+        if buf.len().saturating_add(chunk.len()) > MAX_HTML_BYTES {
+            let remaining = MAX_HTML_BYTES - buf.len();
+            buf.extend_from_slice(&chunk[..remaining]);
+            break;
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    let html = String::from_utf8_lossy(&buf);
+    let links = savewave_core::sources::extract_download_links_from_html(
+        &html,
+        &final_url,
+        savewave_core::queue::MAX_BATCH_URLS,
+    );
+    Ok(links)
+}
+
+#[tauri::command]
 pub async fn install_windows_update(app: AppHandle) -> Result<bool, String> {
     let info = {
         let cached = app
