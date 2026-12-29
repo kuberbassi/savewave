@@ -30,6 +30,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "publisher": "Kuber Bassi",
     "icon": [
       "../assets/icon.ico",
       "../assets/icon.png"
