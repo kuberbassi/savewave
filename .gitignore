@@ -56,3 +56,10 @@ target/
 **/.gradle/
 android/**/build/
 android/app/src/main/jniLibs/
+
+# Local AI agent instructions & skills
+AGENTS.md
+AGENT.md
+CLAUDE.md
+.agents/
+.claude/
