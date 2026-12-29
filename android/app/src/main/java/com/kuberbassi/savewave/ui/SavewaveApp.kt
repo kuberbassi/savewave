@@ -20,7 +20,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,9 +36,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -68,10 +67,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -79,6 +77,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -91,32 +90,36 @@ import com.kuberbassi.savewave.data.HistoryItem
 import com.kuberbassi.savewave.data.HistoryStore
 import com.kuberbassi.savewave.engine.AndroidDownloadEngine
 import com.kuberbassi.savewave.engine.EngineInitState
-import com.kuberbassi.savewave.updater.AndroidUpdateInfo
-import com.kuberbassi.savewave.updater.AppUpdater
-import com.kuberbassi.savewave.updater.UpdateInstallResult
+import com.kuberbassi.savewave.engine.isDirectDownloadExtension
+import com.kuberbassi.savewave.engine.isStreamManifestUrl
+import com.kuberbassi.savewave.engine.isSupportedInstagramReelUrl
+import com.kuberbassi.savewave.engine.resolveCloudDirectUrl
 import com.kuberbassi.savewave.ui.components.BrutalistModal
+import com.kuberbassi.savewave.ui.components.PhIcon
 import com.kuberbassi.savewave.ui.components.PlatformVectorIcon
 import com.kuberbassi.savewave.ui.components.RigButton
 import com.kuberbassi.savewave.ui.components.RigButtonVariant
 import com.kuberbassi.savewave.ui.components.RigCard
 import com.kuberbassi.savewave.ui.components.RigSpinner
 import com.kuberbassi.savewave.ui.components.SlimProgressBar
-import com.kuberbassi.savewave.ui.components.paperDarkTexture
+import com.kuberbassi.savewave.ui.components.savewaveBackdrop
 import com.kuberbassi.savewave.ui.theme.BorderStrong
 import com.kuberbassi.savewave.ui.theme.BorderSubtle
 import com.kuberbassi.savewave.ui.theme.BrandRed
-import com.kuberbassi.savewave.ui.theme.ChamferCardShape
 import com.kuberbassi.savewave.ui.theme.EmeraldReady
 import com.kuberbassi.savewave.ui.theme.PanelDark
-import com.kuberbassi.savewave.ui.theme.PanelSoft
 import com.kuberbassi.savewave.ui.theme.SpaceGrotesk
 import com.kuberbassi.savewave.ui.theme.SquircleShape
 import com.kuberbassi.savewave.ui.theme.TextDim
 import com.kuberbassi.savewave.ui.theme.TextMuted
 import com.kuberbassi.savewave.ui.theme.TextSecondary
+import com.kuberbassi.savewave.updater.AndroidUpdateInfo
+import com.kuberbassi.savewave.updater.AppUpdater
+import com.kuberbassi.savewave.updater.UpdateInstallResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -125,18 +128,138 @@ import java.util.UUID
 private const val APP_VERSION = "2.0.18"
 private const val HISTORY_PAGE_SIZE = 8
 
-private enum class AppTab(val label: String) {
-    DOWNLOADER("DOWNLOADER"),
-    HISTORY("HISTORY"),
-    PRIVACY("PRIVACY"),
+private enum class AppTab(val label: String, val icon: String) {
+    DOWNLOADER("Save", "download"),
+    HISTORY("History", "history"),
+    PRIVACY("Settings", "settings"),
 }
 
-private val PRIVACY_CARDS = listOf(
-    "On your device" to "Processing and download history stay on your device.",
-    "No account" to "Savewave does not require an account or upload media to our servers.",
-    "Your connections" to "Source sites receive your device's network requests.",
-    "You're in control" to "Clear your local history whenever you want.",
+private data class SupportedPlatformTile(
+    val key: String,
+    val label: String,
+    val tag: String,
 )
+
+// Exact Android supported set matching desktop SUPPORTED_PLATFORMS_BASE (no Torrents on mobile)
+private val SUPPORTED_PLATFORMS_MOBILE = listOf(
+    SupportedPlatformTile("YOUTUBE", "YouTube", "Video · Audio"),
+    SupportedPlatformTile("SPOTIFY", "Spotify", "Auto Audio"),
+    SupportedPlatformTile("SOUNDCLOUD", "SoundCloud", "Audio"),
+    SupportedPlatformTile("REDDIT", "Reddit", "Video · Audio"),
+    SupportedPlatformTile("INSTAGRAM", "Instagram", "Reels"),
+    SupportedPlatformTile("TWITTER", "X", "Clips"),
+    SupportedPlatformTile("FACEBOOK", "Facebook", "Videos"),
+    SupportedPlatformTile("THREADS", "Threads", "Posts"),
+    SupportedPlatformTile("DIRECT", "Files & Cloud", "Drive · Docs · Dropbox · ROMs"),
+    SupportedPlatformTile("STREAM", "Streams", "M3U8 · MPD"),
+)
+
+private data class PrivacyCardInfo(
+    val icon: String,
+    val title: String,
+    val copy: String,
+)
+
+private val PRIVACY_CARDS = listOf(
+    PrivacyCardInfo("device", "On your device", "Processing and history stay local."),
+    PrivacyCardInfo("noAccount", "No account", "No sign-up and no cloud uploads."),
+    PrivacyCardInfo("wifi", "Direct connections", "Requests go straight to source sites."),
+    PrivacyCardInfo("shield", "Verified updates", "Ed25519-signed checksums on every release."),
+)
+
+internal data class ClassifiedLink(
+    val key: String,
+    val name: String,
+    val icon: String,
+    val isDirect: Boolean = false,
+    val isStream: Boolean = false,
+    val isAudioOnly: Boolean = false,
+    val isUnavailable: Boolean = false,
+    val canChooseMode: Boolean = true,
+)
+
+private val REDDIT_HOST_RE = Regex("""(?:^|\.)(?:reddit\.com|redd\.it)$""", RegexOption.IGNORE_CASE)
+private val TWITTER_HOST_RE = Regex("""(?:^|\.)(?:twitter\.com|x\.com)$""", RegexOption.IGNORE_CASE)
+private val FACEBOOK_HOST_RE = Regex("""(?:^|\.)(?:facebook\.com|fb\.watch)$""", RegexOption.IGNORE_CASE)
+private val THREADS_HOST_RE = Regex("""(?:^|\.)(?:threads\.net|threads\.com)$""", RegexOption.IGNORE_CASE)
+
+private fun classifyAndroidLink(raw: String, detection: SourceDetection?): ClassifiedLink? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+
+    val cloud = resolveCloudDirectUrl(trimmed)
+    if (cloud != null) {
+        return ClassifiedLink(
+            key = "DIRECT",
+            name = cloud.second,
+            icon = "DIRECT",
+            isDirect = true,
+            canChooseMode = false,
+        )
+    }
+
+    if (isStreamManifestUrl(trimmed) || detection?.isStreamManifest == true) {
+        return ClassifiedLink(
+            key = "STREAM",
+            name = "Stream",
+            icon = "STREAM",
+            isStream = true,
+            canChooseMode = true,
+        )
+    }
+
+    val host = runCatching { URL(trimmed).host.lowercase().removePrefix("www.") }.getOrNull().orEmpty()
+    val src = detection?.source.orEmpty()
+
+    return when {
+        src == "spotify" || trimmed.startsWith("spotify:track:") -> ClassifiedLink(
+            key = "SPOTIFY", name = "Spotify", icon = "SPOTIFY",
+            isAudioOnly = true, canChooseMode = false,
+        )
+        src == "soundcloud" -> ClassifiedLink(
+            key = "SOUNDCLOUD", name = "SoundCloud", icon = "SOUNDCLOUD",
+            isAudioOnly = true, canChooseMode = false,
+        )
+        src == "youtube" -> ClassifiedLink(
+            key = "YOUTUBE", name = "YouTube", icon = "YOUTUBE",
+            canChooseMode = true,
+        )
+        REDDIT_HOST_RE.containsMatchIn(host) -> ClassifiedLink(
+            key = "REDDIT", name = "Reddit", icon = "REDDIT",
+            canChooseMode = true,
+        )
+        src == "instagram" -> {
+            val isReel = !detection?.unavailable.let { it == true } && isSupportedInstagramReelUrl(trimmed)
+            ClassifiedLink(
+                key = "INSTAGRAM",
+                name = if (isReel) "Instagram Reel" else "Reels only",
+                icon = "INSTAGRAM",
+                isUnavailable = !isReel,
+                canChooseMode = isReel,
+            )
+        }
+        src == "facebook" || FACEBOOK_HOST_RE.containsMatchIn(host) -> ClassifiedLink(
+            key = "FACEBOOK", name = "Facebook", icon = "FACEBOOK",
+            canChooseMode = true,
+        )
+        src == "twitter" || TWITTER_HOST_RE.containsMatchIn(host) -> ClassifiedLink(
+            key = "TWITTER", name = "X", icon = "TWITTER",
+            canChooseMode = true,
+        )
+        src == "threads" || THREADS_HOST_RE.containsMatchIn(host) -> ClassifiedLink(
+            key = "THREADS", name = "Threads", icon = "THREADS",
+            canChooseMode = false,
+        )
+        src == "direct" || isDirectDownloadExtension(trimmed) -> ClassifiedLink(
+            key = "DIRECT", name = "File", icon = "DIRECT",
+            isDirect = true, canChooseMode = false,
+        )
+        else -> ClassifiedLink(
+            key = "WEB", name = "Link", icon = "WEB",
+            canChooseMode = true,
+        )
+    }
+}
 
 private data class NoticeModal(
     val title: String,
@@ -177,6 +300,9 @@ fun SavewaveApp(sharedUrl: String? = null) {
     var installingAppUpdate by remember { mutableStateOf(false) }
     var appUpdateProgress by remember { mutableIntStateOf(0) }
     var pendingRetryAfterAuth by remember { mutableStateOf(false) }
+    var showSupported by remember { mutableStateOf(false) }
+
+    val linkInfo = remember(urlInput, detection) { classifyAndroidLink(urlInput, detection) }
 
     fun openExternal(url: String) {
         runCatching {
@@ -192,13 +318,13 @@ fun SavewaveApp(sharedUrl: String? = null) {
             when (val result = AppUpdater.downloadAndInstall(context, info) { pct -> appUpdateProgress = pct }) {
                 UpdateInstallResult.StartedUnattended -> {
                     notice = NoticeModal(
-                        title = "INSTALLING UPDATE ${info.latestVersion}",
+                        title = "Installing ${info.latestVersion}",
                         message = "Savewave is installing v${info.latestVersion} in the background. The app will refresh once complete.",
                     )
                 }
                 UpdateInstallResult.NeedsInstallPermission -> {
                     notice = NoticeModal(
-                        title = "ALLOW APP UPDATES",
+                        title = "Allow app updates",
                         message = "Grant 'Install unknown apps' for Savewave once so updates can download and install automatically.",
                         primaryLabel = "OPEN SETTINGS",
                         onPrimary = {
@@ -215,7 +341,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
                 UpdateInstallResult.NeedsUserConfirmation -> Unit
                 is UpdateInstallResult.Failed -> {
                     notice = NoticeModal(
-                        title = "UPDATE FAILED",
+                        title = "Update failed",
                         message = result.reason,
                         primaryLabel = "RELEASE PAGE",
                         onPrimary = {
@@ -276,7 +402,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
                 performAppUpdateInstall(updateInfo)
             } else {
                 notice = NoticeModal(
-                    title = "UPDATE ${updateInfo.latestVersion} AVAILABLE",
+                    title = "Update ${updateInfo.latestVersion} available",
                     message = "${updateInfo.notes.ifBlank { "A new version of Savewave is available." }} Install over this app to preserve your downloads and history.",
                     primaryLabel = "INSTALL UPDATE",
                     onPrimary = {
@@ -293,20 +419,74 @@ fun SavewaveApp(sharedUrl: String? = null) {
         }
     }
 
-    fun triggerResolve() {
-        val target = urlInput.trim()
-        if (target.isEmpty() || resolving || updatingEngine || autoUpdatingEngine) return
-        if (detection?.unavailable == true) {
+    suspend fun runDownloadForMedia(media: ResolvedMedia) {
+        if (downloading || updatingEngine || autoUpdatingEngine) return
+        downloading = true
+        downloadProgress = 6f
+        downloadEtaSec = -1L
+        val res = engine.downloadMedia(
+            media = media,
+            mode = if (linkInfo?.isAudioOnly == true) "audio" else mode,
+            onEta = { eta -> downloadEtaSec = eta },
+            onProgress = { pct -> downloadProgress = pct },
+        )
+        downloading = false
+        downloadEtaSec = -1L
+        res.onSuccess { savedName ->
+            downloadProgress = 100f
+            history = historyStore.add(
+                HistoryItem(
+                    id = UUID.randomUUID().toString(),
+                    title = if (media.platform == "direct") savedName else media.title,
+                    creator = media.creator,
+                    platform = media.platform,
+                    mediaType = media.mediaType,
+                    timestamp = System.currentTimeMillis(),
+                    filename = savedName,
+                )
+            )
             notice = NoticeModal(
-                title = "SOURCE UNAVAILABLE",
-                message = "This source is not currently supported by Savewave.",
+                title = "Saved",
+                message = "$savedName was saved to Downloads/Savewave.",
+            )
+        }.onFailure { err ->
+            val raw = err.message ?: "Download failed."
+            val code = raw.substringBefore(':', "")
+            val msg = raw.substringAfter(':', raw)
+            if (code == "AUTH_REQUIRED") {
+                notice = NoticeModal(
+                    title = "Instagram login required",
+                    message = "Instagram blocked anonymous access to this Reel. Sign in once; your session stays only on your device.",
+                    primaryLabel = "SIGN IN",
+                    onPrimary = {
+                        notice = null
+                        pendingRetryAfterAuth = true
+                        showInstagramLogin = true
+                    },
+                )
+            } else {
+                notice = NoticeModal(title = "Download error", message = msg)
+            }
+        }
+        downloadProgress = 0f
+    }
+
+    fun triggerSubmit() {
+        val target = urlInput.trim()
+        if (target.isEmpty() || resolving || downloading || updatingEngine || autoUpdatingEngine) return
+        val currentInfo = classifyAndroidLink(target, detection)
+        if (currentInfo?.isUnavailable == true) {
+            notice = NoticeModal(
+                title = "Unavailable",
+                message = "Only Instagram Reels are supported right now.",
             )
             return
         }
-        if (!engineState.ready) {
+        // Direct files & cloud links don't need yt-dlp — download straight away!
+        if (currentInfo?.isDirect != true && !engineState.ready) {
             notice = NoticeModal(
-                title = "ENGINE NOT READY",
-                message = engineState.error ?: "The local media engine is still initializing.",
+                title = "Engine not ready",
+                message = engineState.error ?: "The local media engine is still starting.",
             )
             return
         }
@@ -314,10 +494,13 @@ fun SavewaveApp(sharedUrl: String? = null) {
         scope.launch {
             resolving = true
             resolvedMedia = null
-            val result = engine.resolveMedia(target, mode)
+            val effectiveMode = if (currentInfo?.isAudioOnly == true) "audio" else mode
+            val result = engine.resolveMedia(target, effectiveMode)
             resolving = false
             result.onSuccess { media ->
-                if (media.selectionRequired && media.matchOptions.size >= 2) {
+                if (currentInfo?.isDirect == true && media.platform == "direct") {
+                    runDownloadForMedia(media)
+                } else if (media.selectionRequired && media.matchOptions.size >= 2) {
                     val opt1 = media.matchOptions[0]
                     val opt2 = media.matchOptions[1]
                     val desc = { idx: Int, o: MatchOption ->
@@ -325,25 +508,25 @@ fun SavewaveApp(sharedUrl: String? = null) {
                         "$idx. ${o.title} - ${o.creator}$dur"
                     }
                     notice = NoticeModal(
-                        title = "CHOOSE THE CORRECT RECORDING",
-                        message = "Savewave found two equally strong matches and will not guess.\n\n${desc(1, opt1)}\n${desc(2, opt2)}",
-                        primaryLabel = "USE OPTION 1",
+                        title = "Pick match",
+                        message = "Two equally strong matches were found.\n\n${desc(1, opt1)}\n${desc(2, opt2)}",
+                        primaryLabel = "OPTION 1",
                         onPrimary = {
                             resolvedMedia = media.copy(
                                 sourceUrl = opt1.sourceUrl,
                                 selectionRequired = false,
                                 matchOptions = emptyList(),
-                                qualityLabel = "Explicitly selected match",
+                                qualityLabel = "Selected match",
                             )
                             notice = null
                         },
-                        secondaryLabel = "USE OPTION 2",
+                        secondaryLabel = "OPTION 2",
                         onSecondary = {
                             resolvedMedia = media.copy(
                                 sourceUrl = opt2.sourceUrl,
                                 selectionRequired = false,
                                 matchOptions = emptyList(),
-                                qualityLabel = "Explicitly selected match",
+                                qualityLabel = "Selected match",
                             )
                             notice = null
                         },
@@ -352,14 +535,14 @@ fun SavewaveApp(sharedUrl: String? = null) {
                     resolvedMedia = media
                 }
             }.onFailure { err ->
-                val raw = err.message ?: "Extraction failed."
+                val raw = err.message ?: "Could not load link."
                 val code = raw.substringBefore(':', "")
                 val msg = raw.substringAfter(':', raw)
                 if (code == "AUTH_REQUIRED") {
                     notice = NoticeModal(
-                        title = "INSTAGRAM LOGIN REQUIRED",
-                        message = "Instagram blocked anonymous access to this Reel. Log in once; your session stays strictly on your device.",
-                        primaryLabel = "LOG IN TO INSTAGRAM",
+                        title = "Instagram login required",
+                        message = "Instagram blocked anonymous access to this Reel. Sign in once; your session stays only on your device.",
+                        primaryLabel = "SIGN IN",
                         onPrimary = {
                             notice = null
                             pendingRetryAfterAuth = true
@@ -368,7 +551,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
                     )
                 } else {
                     notice = NoticeModal(
-                        title = if (code == "MATCH_CONFIDENCE_LOW") "MATCH NOT CONFIDENT" else "EXTRACTION ERROR",
+                        title = if (code == "MATCH_CONFIDENCE_LOW") "Match unclear" else "Could not load",
                         message = msg,
                     )
                 }
@@ -378,57 +561,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
 
     fun triggerDownload() {
         val media = resolvedMedia ?: return
-        if (downloading || updatingEngine || autoUpdatingEngine) return
-        scope.launch {
-            downloading = true
-            downloadProgress = 8f
-            downloadEtaSec = -1L
-            val res = engine.downloadMedia(
-                media = media,
-                mode = mode,
-                onEta = { eta -> downloadEtaSec = eta },
-                onProgress = { pct -> downloadProgress = pct },
-            )
-            downloading = false
-            downloadEtaSec = -1L
-            res.onSuccess { savedName ->
-                downloadProgress = 100f
-                history = historyStore.add(
-                    HistoryItem(
-                        id = UUID.randomUUID().toString(),
-                        title = media.title,
-                        creator = media.creator,
-                        platform = media.platform,
-                        mediaType = media.mediaType,
-                        timestamp = System.currentTimeMillis(),
-                        filename = savedName,
-                    )
-                )
-                notice = NoticeModal(
-                    title = "DOWNLOAD COMPLETE",
-                    message = "$savedName was saved to Downloads/Savewave.",
-                )
-            }.onFailure { err ->
-                val raw = err.message ?: "Download failed."
-                val code = raw.substringBefore(':', "")
-                val msg = raw.substringAfter(':', raw)
-                if (code == "AUTH_REQUIRED") {
-                    notice = NoticeModal(
-                        title = "INSTAGRAM LOGIN REQUIRED",
-                        message = "Instagram blocked anonymous access to this Reel. Log in once; your session stays strictly on your device.",
-                        primaryLabel = "LOG IN TO INSTAGRAM",
-                        onPrimary = {
-                            notice = null
-                            pendingRetryAfterAuth = true
-                            showInstagramLogin = true
-                        },
-                    )
-                } else {
-                    notice = NoticeModal(title = "DOWNLOAD ERROR", message = msg)
-                }
-            }
-            downloadProgress = 0f
-        }
+        scope.launch { runDownloadForMedia(media) }
     }
 
     if (showInstagramLogin) {
@@ -438,7 +571,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
                 showInstagramLogin = false
                 if (pendingRetryAfterAuth) {
                     pendingRetryAfterAuth = false
-                    triggerResolve()
+                    triggerSubmit()
                 }
             },
             onDismiss = {
@@ -463,14 +596,14 @@ fun SavewaveApp(sharedUrl: String? = null) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PanelDark)
-            .imePadding()
+            .savewaveBackdrop()
+            .imePadding(),
     ) {
-        // 1. TOP NAVBAR (#E03D27 with squircle logo, brand title, and Rust Core pill)
+        // 1. TOP NAVBAR — matching desktop translucent bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(PanelDark)
+                .background(Color(0xE8191413))
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -485,70 +618,66 @@ fun SavewaveApp(sharedUrl: String? = null) {
                     contentDescription = "Savewave logo",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(32.dp)
                         .clip(SquircleShape)
-                        .border(1.dp, Color.Black.copy(alpha = 0.25f), SquircleShape),
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), SquircleShape),
                 )
                 Text(
                     text = "SAVEWAVE",
                     color = Color.White,
                     fontFamily = SpaceGrotesk,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                    letterSpacing = (-0.6).sp,
+                    fontSize = 18.sp,
+                    letterSpacing = (-0.5).sp,
                 )
             }
 
             Box(
                 modifier = Modifier
-                    .background(Color.Black.copy(alpha = 0.14f))
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
                 Text(
                     text = "v$APP_VERSION",
                     color = TextMuted,
                     fontFamily = SpaceGrotesk,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     fontSize = 12.sp,
-                    letterSpacing = 1.sp,
                 )
             }
         }
 
-        // Header divider
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(BorderSubtle)
+                .background(Color(0x1AFFF0E4)),
         )
 
-        // 2. SIGNATURE MOBILE TABS (.mobile-tabs in public/style.css)
+        // 2. ICON + LABEL TABS — matching desktop mobile-tabs
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(PanelDark),
+                .background(Color(0xEB191413)),
         ) {
             AppTab.entries.forEach { tab ->
                 val selected = activeTab == tab
                 val tabColor by animateColorAsState(
-                    targetValue = if (selected) Color.White else TextMuted,
-                    animationSpec = tween(220),
+                    targetValue = if (selected) Color.White else Color(0xFFB9ABA1),
+                    animationSpec = tween(200),
                     label = "tabColor",
                 )
                 val indicatorColor by animateColorAsState(
-                    targetValue = if (selected) BrandRed else BorderSubtle,
-                    animationSpec = tween(220),
+                    targetValue = if (selected) BrandRed else Color(0x1AFFF0E4),
+                    animationSpec = tween(200),
                     label = "tabIndicatorColor",
                 )
-                val label = if (tab == AppTab.HISTORY && history.isNotEmpty()) {
-                    "${tab.label} (${history.size})"
-                } else {
-                    tab.label
-                }
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
                         .clickable {
                             if (activeTab != tab) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -559,38 +688,64 @@ fun SavewaveApp(sharedUrl: String? = null) {
                             }
                         },
                 ) {
-                    Text(
-                        text = label,
-                        color = tabColor,
-                        fontFamily = SpaceGrotesk,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        letterSpacing = 0.8.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 13.dp, horizontal = 4.dp),
-                    )
+                            .padding(vertical = 13.dp, horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PhIcon(
+                            name = tab.icon,
+                            tint = if (selected) BrandRed else tabColor,
+                            size = 16.dp,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = tab.label,
+                            color = tabColor,
+                            fontFamily = SpaceGrotesk,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (tab == AppTab.HISTORY && history.isNotEmpty()) {
+                            Spacer(Modifier.width(5.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (selected) BrandRed.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.09f))
+                                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                            ) {
+                                Text(
+                                    text = history.size.toString(),
+                                    color = if (selected) Color(0xFFF8B4A6) else TextMuted,
+                                    fontFamily = SpaceGrotesk,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .height(if (selected) 3.dp else 1.dp)
-                            .background(indicatorColor)
+                            .height(if (selected) 2.5.dp else 1.dp)
+                            .background(indicatorColor),
                     )
                 }
             }
         }
 
-        // 3. TAB CONTENT + FOOTER
+        // 3. TAB CONTENT + WORDMARK
         AnimatedContent(
             targetState = activeTab,
             modifier = Modifier.weight(1f),
             transitionSpec = {
-                (fadeIn(animationSpec = tween(240)) + slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 40 }) togetherWith
-                    (fadeOut(animationSpec = tween(160)) + slideOutVertically(tween(180)) { -it / 60 })
+                (fadeIn(animationSpec = tween(220)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 40 }) togetherWith
+                    (fadeOut(animationSpec = tween(150)) + slideOutVertically(tween(160)) { -it / 60 })
             },
             label = "tabTransition",
         ) { tab ->
@@ -604,118 +759,126 @@ fun SavewaveApp(sharedUrl: String? = null) {
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
                     when (tab) {
-                    AppTab.DOWNLOADER -> DownloaderPage(
-                        engineState = engineState,
-                        engineUpdating = updatingEngine || autoUpdatingEngine,
-                        urlInput = urlInput,
-                        detection = detection,
-                        mode = mode,
-                        resolving = resolving,
-                        resolvedMedia = resolvedMedia,
-                        downloading = downloading,
-                        downloadProgress = downloadProgress,
-                        downloadEtaSec = downloadEtaSec,
-                        onUrlChange = ::updateUrl,
-                        onPasteClick = {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val clip = cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim()
-                            if (!clip.isNullOrEmpty()) {
-                                updateUrl(clip)
-                            } else {
-                                notice = NoticeModal(
-                                    title = "CLIPBOARD",
-                                    message = "Clipboard is empty or does not contain a text link.",
-                                )
-                            }
-                        },
-                        onClearClick = { updateUrl("") },
-                        onModeChange = { next ->
-                            if (mode != next) {
-                                mode = next
-                                resolvedMedia = null
-                            }
-                        },
-                        onResolveClick = ::triggerResolve,
-                        onDownloadClick = ::triggerDownload,
-                        onCancelDownload = { engine.cancelActiveDownload() },
-                    )
-
-                    AppTab.HISTORY -> HistoryPage(
-                        history = history,
-                        visibleCount = visibleHistoryCount,
-                        onLoadMore = {
-                            visibleHistoryCount = (visibleHistoryCount + HISTORY_PAGE_SIZE).coerceAtMost(history.size)
-                        },
-                        onClearHistory = {
-                            historyStore.clear()
-                            history = emptyList()
-                            visibleHistoryCount = HISTORY_PAGE_SIZE
-                        },
-                        onItemClick = { item ->
-                            val fileLabel = item.filename ?: item.title
-                            notice = NoticeModal(
-                                title = "SAVED ON DEVICE",
-                                message = "$fileLabel\n\nLocation: Downloads/Savewave",
-                            )
-                        },
-                        onGoToDownloader = { activeTab = AppTab.DOWNLOADER },
-                    )
-
-                    AppTab.PRIVACY -> PrivacyPage(
-                        engineState = engineState,
-                        updatingEngine = updatingEngine || autoUpdatingEngine || installingAppUpdate,
-                        installingAppUpdate = installingAppUpdate,
-                        appUpdateProgress = appUpdateProgress,
-                        autoUpdateEnabled = autoUpdateEnabled,
-                        onToggleAutoUpdate = { enabled ->
-                            autoUpdateEnabled = enabled
-                            AppUpdater.setAutoUpdateEnabled(context, enabled)
-                        },
-                        canUpdate = !resolving && !downloading,
-                        onCheckUpdates = {
-                            scope.launch {
-                                if (updatingEngine || autoUpdatingEngine || installingAppUpdate || resolving || downloading || notice != null) return@launch
-                                val now = android.os.SystemClock.elapsedRealtime()
-                                if (now - lastUpdateCheckAtMs < 2_500L) return@launch
-                                lastUpdateCheckAtMs = now
-                                updatingEngine = true
-                                try {
-                                    val appResult = AppUpdater.checkForUpdate(context)
-                                    val engineResult = if (engineState.ready) runCatching { engine.updateEngineBinary() }
-                                        else Result.failure(IllegalStateException("Engine is unavailable."))
-                                    if (engineResult.isSuccess) engineState = engineState.copy(version = engine.currentVersion())
-                                    val release = appResult.getOrNull()
-                                    if (release != null && release.updateAvailable && release.downloadUrl != null && autoUpdateEnabled) {
-                                        updatingEngine = false
-                                        performAppUpdateInstall(release)
-                                        return@launch
-                                    }
-                                    val details = buildList {
-                                        add(when {
-                                            release == null -> "Could not check for a Savewave update."
-                                            release.updateAvailable -> "Savewave ${release.latestVersion} is available."
-                                            else -> "Savewave is up to date."
-                                        })
-                                        add(if (engineResult.isSuccess) "yt-dlp is up to date." else "Could not update yt-dlp. Check your connection and try again.")
-                                    }.joinToString("\n")
+                        AppTab.DOWNLOADER -> DownloaderPage(
+                            engineState = engineState,
+                            engineUpdating = updatingEngine || autoUpdatingEngine,
+                            urlInput = urlInput,
+                            linkInfo = linkInfo,
+                            showSupported = showSupported,
+                            onToggleSupported = { showSupported = !showSupported },
+                            mode = mode,
+                            resolving = resolving,
+                            resolvedMedia = resolvedMedia,
+                            downloading = downloading,
+                            downloadProgress = downloadProgress,
+                            downloadEtaSec = downloadEtaSec,
+                            onUrlChange = ::updateUrl,
+                            onPasteClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                val clip = cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim()
+                                if (!clip.isNullOrEmpty()) {
+                                    updateUrl(clip)
+                                } else {
                                     notice = NoticeModal(
-                                        title = "UPDATE CHECK",
-                                        message = details,
-                                        primaryLabel = if (release?.updateAvailable == true && release.downloadUrl != null) "INSTALL UPDATE" else null,
-                                        onPrimary = if (release?.updateAvailable == true && release.downloadUrl != null) ({
-                                            notice = null
-                                            scope.launch { performAppUpdateInstall(release) }
-                                        }) else null,
+                                        title = "Clipboard",
+                                        message = "Clipboard is empty or does not contain a text link.",
                                     )
-                                } finally {
-                                    updatingEngine = false
                                 }
-                            }
-                        },
-                    )
-                }
+                            },
+                            onClearClick = { updateUrl("") },
+                            onModeChange = { next ->
+                                if (mode != next) {
+                                    mode = next
+                                    resolvedMedia = null
+                                }
+                            },
+                            onSubmitClick = ::triggerSubmit,
+                            onDownloadClick = ::triggerDownload,
+                            onCancelDownload = { engine.cancelActiveDownload() },
+                        )
 
-                SavewaveWordmark(onOpenWebsite = { openExternal("https://savewave.kuberbassi.com/") })
+                        AppTab.HISTORY -> HistoryPage(
+                            history = history,
+                            visibleCount = visibleHistoryCount,
+                            onLoadMore = {
+                                visibleHistoryCount = (visibleHistoryCount + HISTORY_PAGE_SIZE).coerceAtMost(history.size)
+                            },
+                            onClearHistory = {
+                                historyStore.clear()
+                                history = emptyList()
+                                visibleHistoryCount = HISTORY_PAGE_SIZE
+                            },
+                            onItemClick = { item ->
+                                val fileLabel = item.filename ?: item.title
+                                notice = NoticeModal(
+                                    title = "Saved on device",
+                                    message = "$fileLabel\n\nLocation: Downloads/Savewave",
+                                )
+                            },
+                            onGoToDownloader = { activeTab = AppTab.DOWNLOADER },
+                        )
+
+                        AppTab.PRIVACY -> PrivacyPage(
+                            engineState = engineState,
+                            updatingEngine = updatingEngine || autoUpdatingEngine || installingAppUpdate,
+                            installingAppUpdate = installingAppUpdate,
+                            appUpdateProgress = appUpdateProgress,
+                            autoUpdateEnabled = autoUpdateEnabled,
+                            onToggleAutoUpdate = { enabled ->
+                                autoUpdateEnabled = enabled
+                                AppUpdater.setAutoUpdateEnabled(context, enabled)
+                            },
+                            canUpdate = !resolving && !downloading,
+                            onOpenExternal = ::openExternal,
+                            onCheckUpdates = {
+                                scope.launch {
+                                    if (updatingEngine || autoUpdatingEngine || installingAppUpdate || resolving || downloading || notice != null) return@launch
+                                    val now = android.os.SystemClock.elapsedRealtime()
+                                    if (now - lastUpdateCheckAtMs < 2_500L) return@launch
+                                    lastUpdateCheckAtMs = now
+                                    updatingEngine = true
+                                    try {
+                                        val appResult = AppUpdater.checkForUpdate(context)
+                                        val engineResult = if (engineState.ready) {
+                                            runCatching { engine.updateEngineBinary() }
+                                        } else {
+                                            Result.failure(IllegalStateException("Engine is unavailable."))
+                                        }
+                                        if (engineResult.isSuccess) engineState = engineState.copy(version = engine.currentVersion())
+                                        val release = appResult.getOrNull()
+                                        if (release != null && release.updateAvailable && release.downloadUrl != null && autoUpdateEnabled) {
+                                            updatingEngine = false
+                                            performAppUpdateInstall(release)
+                                            return@launch
+                                        }
+                                        val details = buildList {
+                                            add(
+                                                when {
+                                                    release == null -> "Could not check for a Savewave update."
+                                                    release.updateAvailable -> "Savewave ${release.latestVersion} is available."
+                                                    else -> "Savewave is up to date."
+                                                },
+                                            )
+                                            add(if (engineResult.isSuccess) "yt-dlp is up to date." else "Could not update yt-dlp. Check your connection and try again.")
+                                        }.joinToString("\n")
+                                        notice = NoticeModal(
+                                            title = "Updates",
+                                            message = details,
+                                            primaryLabel = if (release?.updateAvailable == true && release.downloadUrl != null) "INSTALL UPDATE" else null,
+                                            onPrimary = if (release?.updateAvailable == true && release.downloadUrl != null) ({
+                                                notice = null
+                                                scope.launch { performAppUpdateInstall(release) }
+                                            }) else null,
+                                        )
+                                    } finally {
+                                        updatingEngine = false
+                                    }
+                                }
+                            },
+                        )
+                    }
+
+                    SavewaveWordmark(onOpenWebsite = { openExternal("https://savewave.kuberbassi.com/") })
                 }
             }
         }
@@ -727,7 +890,9 @@ private fun DownloaderPage(
     engineState: EngineInitState,
     engineUpdating: Boolean,
     urlInput: String,
-    detection: SourceDetection?,
+    linkInfo: ClassifiedLink?,
+    showSupported: Boolean,
+    onToggleSupported: () -> Unit,
     mode: String,
     resolving: Boolean,
     resolvedMedia: ResolvedMedia?,
@@ -738,353 +903,526 @@ private fun DownloaderPage(
     onPasteClick: () -> Unit,
     onClearClick: () -> Unit,
     onModeChange: (String) -> Unit,
-    onResolveClick: () -> Unit,
+    onSubmitClick: () -> Unit,
     onDownloadClick: () -> Unit,
     onCancelDownload: () -> Unit,
 ) {
-    val isAudioOnlySource = detection?.source == "spotify" || detection?.source == "soundcloud"
-    val isOriginalPost = detection?.source == "threads"
-    val isUnavailable = detection?.unavailable == true
+    val isUnavailable = linkInfo?.isUnavailable == true
+    val isDirectFile = linkInfo?.isDirect == true
+    val showModeToggle = linkInfo != null &&
+        linkInfo.canChooseMode &&
+        !linkInfo.isUnavailable &&
+        !linkInfo.isAudioOnly &&
+        !linkInfo.isDirect &&
+        resolvedMedia?.mediaType != "image"
+
+    val statusColor: Color
+    val statusText: String
+    val statusBg: Color
+    val statusBorder: Color
+    when {
+        engineUpdating -> {
+            statusColor = Color(0xFFFBBF24)
+            statusText = "Updating"
+            statusBg = Color(0xB30D0D0E)
+            statusBorder = Color(0x33FFFFFF)
+        }
+        engineState.ready -> {
+            statusColor = EmeraldReady
+            statusText = "Ready"
+            statusBg = Color(0xB30D0D0E)
+            statusBorder = Color(0x4734D399)
+        }
+        engineState.initializing -> {
+            statusColor = Color(0xFFFBBF24)
+            statusText = "Starting"
+            statusBg = Color(0xB30D0D0E)
+            statusBorder = Color(0x33FFFFFF)
+        }
+        else -> {
+            statusColor = Color(0xFFF87171)
+            statusText = "Offline"
+            statusBg = Color(0xB30D0D0E)
+            statusBorder = Color(0x4DF87171)
+        }
+    }
+
+    val submitEnabled = !resolving &&
+        !downloading &&
+        !engineUpdating &&
+        urlInput.isNotBlank() &&
+        !isUnavailable &&
+        (isDirectFile || engineState.ready)
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // Keep the task prominent and the supporting copy brief.
+        // Hero — matching desktop .app-hero
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(PanelDark)
-                .padding(horizontal = 18.dp, vertical = 20.dp),
+                .padding(horizontal = 18.dp, vertical = 22.dp),
         ) {
             Text(
                 text = buildAnnotatedString {
                     append("Keep the ")
-                    withStyle(SpanStyle(color = BrandRed, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic)) {
+                    withStyle(SpanStyle(color = Color(0xFFF28B74), fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic)) {
                         append("good stuff.")
                     }
                 },
                 color = Color.White,
                 fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.Bold,
-                fontSize = 30.sp,
+                fontSize = 32.sp,
                 lineHeight = 36.sp,
+                letterSpacing = (-0.8).sp,
             )
-            Spacer(Modifier.height(5.dp))
-
+            Spacer(Modifier.height(6.dp))
             Text(
-                text = "Paste a link. Preview it. Save it to your device.",
-                color = TextMuted,
+                text = "Paste a link. Preview it. Save straight to your device.",
+                color = Color(0xFFC1B4AA),
                 fontFamily = SpaceGrotesk,
-                fontSize = 16.sp,
-                lineHeight = 23.sp,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
             )
         }
 
-        // Focus the workspace on the input and its current state.
+        // Main unified Save card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .paperDarkTexture(PanelDark)
-                .padding(horizontal = 14.dp, vertical = 20.dp),
+                .padding(horizontal = 14.dp)
+                .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            RigCard {
+            RigCard(accentBar = true, borderColor = Color(0x1FFFF0E4)) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // Resolver Card Header
-                    Column(
+                    // Top Strip: Status pill + Supported toggle + Detected platform badge
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "MEDIA LINK",
-                            color = TextMuted,
-                            fontFamily = SpaceGrotesk,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
-                            letterSpacing = 1.2.sp,
-                        )
-                        if (detection != null) Text(
-                            text = sourceStatusBadge(detection),
-                            color = BrandRed,
-                            fontFamily = SpaceGrotesk,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            letterSpacing = 0.8.sp,
-                        )
-                    }
-
-                    // Helper Status Strip (.helper-status)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(PanelSoft.copy(alpha = 0.78f))
-                            .border(1.dp, BorderSubtle)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "ENGINE",
-                                color = TextSecondary,
-                                fontFamily = SpaceGrotesk,
-                                fontSize = 12.sp,
-                                letterSpacing = 0.8.sp,
-                            )
-                            Text(
-                                text = when {
-                                    engineUpdating -> "UPDATING"
-                                    engineState.ready -> "CONNECTED"
-                                    engineState.initializing -> "CHECKING"
-                                    else -> "UNAVAILABLE"
-                                },
-                                color = when {
-                                    engineUpdating -> TextMuted
-                                    engineState.ready -> EmeraldReady
-                                    engineState.initializing -> TextMuted
-                                    else -> BrandRed
-                                },
-                                fontFamily = SpaceGrotesk,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                letterSpacing = 0.6.sp,
-                            )
-                        }
-                        if (!engineState.ready && !engineState.initializing && !engineState.error.isNullOrBlank()) {
-                            Text(
-                                text = engineState.error,
-                                color = TextMuted,
-                                fontFamily = SpaceGrotesk,
-                                fontSize = 12.sp,
-                            )
-                        }
-                    }
-
-                    // One clearly editable field with its action alongside it.
-                    var inputFocused by remember { mutableStateOf(false) }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(PanelDark)
-                            .border(1.dp, if (inputFocused) BrandRed else BorderStrong, RoundedCornerShape(12.dp))
-                            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        BasicTextField(
-                            value = urlInput,
-                            onValueChange = onUrlChange,
-                            singleLine = true,
-                            cursorBrush = SolidColor(BrandRed),
-                            textStyle = TextStyle(color = Color.White, fontFamily = SpaceGrotesk, fontSize = 16.sp),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { onResolveClick() }),
-                            modifier = Modifier.weight(1f).onFocusChanged { inputFocused = it.isFocused },
-                            decorationBox = { innerTextField ->
-                                Box(modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp), contentAlignment = Alignment.CenterStart) {
-                                    if (urlInput.isEmpty()) Text(
-                                        text = "Paste a media link",
-                                        color = TextDim,
-                                        fontFamily = SpaceGrotesk,
-                                        fontSize = 16.sp,
-                                        maxLines = 1,
-                                    )
-                                    innerTextField()
-                                }
-                            },
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .clickable { if (urlInput.isEmpty()) onPasteClick() else onClearClick() }
-                                .defaultMinSize(minHeight = 44.dp)
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = if (urlInput.isEmpty()) "Paste" else "Clear",
-                                color = TextSecondary,
-                                fontFamily = SpaceGrotesk,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                            )
-                        }
-                    }
-
-                    // Resolve Button
-                    RigButton(
-                        onClick = onResolveClick,
-                        variant = RigButtonVariant.RED,
-                        enabled = !resolving && !engineUpdating && engineState.ready && urlInput.isNotBlank() && !isUnavailable,
-                        height = 48.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        if (resolving) {
-                            RigSpinner(size = 16.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "RESOLVING",
-                                color = Color.White,
-                                fontFamily = SpaceGrotesk,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                letterSpacing = 1.2.sp,
-                            )
-                        } else {
-                            Text(
-                                text = "RESOLVE",
-                                color = Color.White,
-                                fontFamily = SpaceGrotesk,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                letterSpacing = 1.4.sp,
-                            )
-                        }
-                    }
-
-                    if (resolving) {
-                        SlimProgressBar(progress = null)
-                    }
-
-                    // Format Mode Toggle / Source Notice
-                    when {
-                        isUnavailable -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(PanelDark)
-                                    .border(1.dp, BorderSubtle)
-                                    .padding(vertical = 12.dp, horizontal = 14.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "THIS SOURCE IS NOT CURRENTLY SUPPORTED BY SAVEWAVE.",
-                                    color = BrandRed,
-                                    fontFamily = SpaceGrotesk,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
-                        }
-
-                        detection?.source == "direct" || resolvedMedia?.mediaType == "image" -> Unit
-
-                        isAudioOnlySource -> {
                             Row(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(PanelDark)
-                                    .border(1.dp, BorderSubtle)
-                                    .padding(vertical = 12.dp, horizontal = 14.dp),
-                                horizontalArrangement = Arrangement.Center,
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(statusBg)
+                                    .border(1.dp, statusBorder, RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                PlatformVectorIcon(platform = detection!!.source, size = 15.dp)
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = "AUDIO ONLY SOURCE DETECTED",
-                                    color = BrandRed,
-                                    fontFamily = SpaceGrotesk,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    letterSpacing = 0.8.sp,
-                                )
-                            }
-                        }
-
-                        isOriginalPost -> {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(PanelDark)
-                                    .border(1.dp, BorderSubtle)
-                                    .padding(vertical = 12.dp, horizontal = 14.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                PlatformVectorIcon(platform = detection!!.source, size = 15.dp)
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = "ORIGINAL POST MEDIA",
-                                    color = BrandRed,
-                                    fontFamily = SpaceGrotesk,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    letterSpacing = 0.8.sp,
-                                )
-                            }
-                        }
-
-                        else -> {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(PanelDark)
-                                    .border(1.dp, BorderSubtle)
-                                    .padding(5.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                listOf("video" to "VIDEO", "audio" to "AUDIO").forEach { (value, label) ->
-                                    val selected = mode == value
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .background(if (selected) BrandRed else Color.Transparent)
-                                            .clickable { onModeChange(value) }
-                                            .padding(vertical = 11.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            color = if (selected) Color.White else TextMuted,
-                                            fontFamily = SpaceGrotesk,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp,
-                                            letterSpacing = 1.2.sp,
-                                        )
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(statusColor),
+                                )
+                                Text(
+                                    text = statusText,
+                                    color = if (engineState.ready && !engineUpdating) Color(0xFFA7F3D0) else TextSecondary,
+                                    fontFamily = SpaceGrotesk,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (showSupported) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.05f))
+                                    .border(
+                                        1.dp,
+                                        if (showSupported) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.13f),
+                                        RoundedCornerShape(999.dp),
+                                    )
+                                    .clickable { onToggleSupported() }
+                                    .defaultMinSize(minHeight = 32.dp)
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                PhIcon(name = "info", tint = if (showSupported) Color.White else Color(0xFFD6C8BE), size = 13.dp)
+                                Text(
+                                    text = "Supported",
+                                    color = if (showSupported) Color.White else Color(0xFFD6C8BE),
+                                    fontFamily = SpaceGrotesk,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                )
+                                PhIcon(
+                                    name = if (showSupported) "caretUp" else "caretDown",
+                                    tint = if (showSupported) Color.White else Color(0xFFD6C8BE),
+                                    size = 11.dp,
+                                )
+                            }
+                        }
+
+                        if (linkInfo != null) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (isUnavailable) Color(0x1AF87171) else Color(0xB80D0D0E))
+                                    .border(
+                                        1.dp,
+                                        if (isUnavailable) Color(0x66F87171) else Color.White.copy(alpha = 0.14f),
+                                        RoundedCornerShape(999.dp),
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                PlatformVectorIcon(platform = linkInfo.icon, size = 13.dp)
+                                Text(
+                                    text = if (linkInfo.isAudioOnly) "${linkInfo.name} · Audio" else linkInfo.name,
+                                    color = if (isUnavailable) Color(0xFFFCA5A5) else Color(0xFFF4EBE4),
+                                    fontFamily = SpaceGrotesk,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+
+                    // Engine error banner only when actually offline
+                    if (!engineState.ready && !engineState.initializing && !engineState.error.isNullOrBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0x2E7F1D1D))
+                                .border(1.dp, Color(0x59F87171), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PhIcon(name = "warning", tint = Color(0xFFF87171), size = 16.dp)
+                            Text(
+                                text = engineState.error,
+                                color = Color(0xFFFECACA),
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    }
+
+                    // Toggleable Visual Logo Grid — matches desktop .sw-supported-grid (NO Torrents on Android)
+                    AnimatedVisibility(
+                        visible = showSupported,
+                        enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(160)),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xBF0D0D0E))
+                                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SUPPORTED_PLATFORMS_MOBILE.chunked(2).forEach { pair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    pair.forEach { tile ->
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color.White.copy(alpha = 0.03f))
+                                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
+                                                .padding(horizontal = 9.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(Color.White.copy(alpha = 0.05f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                PlatformVectorIcon(platform = tile.key, size = 18.dp)
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = tile.label,
+                                                    color = Color(0xFFF5EEE8),
+                                                    fontFamily = SpaceGrotesk,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 12.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = tile.tag,
+                                                    color = Color(0xFFA8998E),
+                                                    fontFamily = SpaceGrotesk,
+                                                    fontSize = 10.sp,
+                                                    lineHeight = 12.sp,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
 
-                    // RESOLVED MEDIA PREVIEW CARD
+                    // Unified Smart Input — matching desktop .sw-smart-input
+                    var inputFocused by remember { mutableStateOf(false) }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xEB0C0A0A))
+                            .border(
+                                width = if (inputFocused) 1.5.dp else 1.dp,
+                                color = if (inputFocused) BrandRed else Color(0x38FFF0E4),
+                                shape = RoundedCornerShape(12.dp),
+                            )
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier.size(26.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (linkInfo != null) {
+                                    PlatformVectorIcon(platform = linkInfo.icon, size = 19.dp)
+                                } else {
+                                    PhIcon(name = "link", tint = Color(0xFF71717A), size = 18.dp)
+                                }
+                            }
+
+                            BasicTextField(
+                                value = urlInput,
+                                onValueChange = onUrlChange,
+                                singleLine = true,
+                                cursorBrush = SolidColor(BrandRed),
+                                textStyle = TextStyle(color = Color.White, fontFamily = SpaceGrotesk, fontSize = 15.sp),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                                keyboardActions = KeyboardActions(onGo = { onSubmitClick() }),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .onFocusChanged { inputFocused = it.isFocused },
+                                decorationBox = { innerTextField ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 44.dp),
+                                        contentAlignment = Alignment.CenterStart,
+                                    ) {
+                                        if (urlInput.isEmpty()) {
+                                            Text(
+                                                text = "Paste a link",
+                                                color = Color(0xFF8F8279),
+                                                fontFamily = SpaceGrotesk,
+                                                fontSize = 15.sp,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                },
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(9.dp))
+                                    .clickable { if (urlInput.isEmpty()) onPasteClick() else onClearClick() },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                PhIcon(
+                                    name = if (urlInput.isEmpty()) "paste" else "x",
+                                    tint = Color(0xFFE8DFD8),
+                                    size = 18.dp,
+                                    contentDescription = if (urlInput.isEmpty()) "Paste link" else "Clear input",
+                                )
+                            }
+
+                            RigButton(
+                                onClick = onSubmitClick,
+                                variant = RigButtonVariant.RED,
+                                enabled = submitEnabled,
+                                height = 44.dp,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                if (resolving || (isDirectFile && downloading)) {
+                                    RigSpinner(size = 16.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isDirectFile && downloading) "${downloadProgress.toInt()}%" else "Loading",
+                                        color = Color.White,
+                                        fontFamily = SpaceGrotesk,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                    )
+                                } else {
+                                    PhIcon(
+                                        name = if (isDirectFile) "download" else "search",
+                                        tint = Color.White,
+                                        size = 16.dp,
+                                    )
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        text = if (isDirectFile) "Download" else "Preview",
+                                        color = Color.White,
+                                        fontFamily = SpaceGrotesk,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Progress indicator during resolving or direct one-tap download
+                    if (resolving || (isDirectFile && downloading && resolvedMedia == null)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SlimProgressBar(
+                                progress = if (downloading && downloadProgress > 0f) downloadProgress / 100f else null,
+                            )
+                            if (isDirectFile && downloading && resolvedMedia == null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Downloading ${downloadProgress.toInt()}%",
+                                        color = TextMuted,
+                                        fontFamily = SpaceGrotesk,
+                                        fontSize = 12.sp,
+                                    )
+                                    Text(
+                                        text = "Cancel",
+                                        color = Color(0xFFF28B74),
+                                        fontFamily = SpaceGrotesk,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier
+                                            .clickable { onCancelDownload() }
+                                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Contextual Format Toggle — ONLY for single media links supporting both Video & Audio
+                    if (showModeToggle) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xCC0D0D0E))
+                                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            listOf("video" to "Video", "audio" to "Audio").forEach { (value, label) ->
+                                val selected = mode == value
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(if (selected) BrandRed else Color.Transparent)
+                                        .clickable { onModeChange(value) }
+                                        .defaultMinSize(minHeight = 40.dp)
+                                        .padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    PhIcon(
+                                        name = value,
+                                        tint = if (selected) Color.White else Color(0xFFA8998E),
+                                        size = 15.dp,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = label,
+                                        color = if (selected) Color.White else Color(0xFFA8998E),
+                                        fontFamily = SpaceGrotesk,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Unavailable source note (matches desktop)
+                    if (isUnavailable) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0x2E7F1D1D))
+                                .border(1.dp, Color(0x59F87171), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PhIcon(name = "warning", tint = Color(0xFFF28B74), size = 16.dp)
+                            Text(
+                                text = "Only Instagram Reels are supported right now.",
+                                color = Color(0xFFFECACA),
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    }
+
+                    // Single-Link Preview Card — matching desktop .media-preview-card
                     AnimatedVisibility(
                         visible = resolvedMedia != null,
-                        enter = fadeIn(tween(260)) + expandVertically(tween(260)),
-                        exit = fadeOut(tween(150)) + shrinkVertically(tween(150)),
+                        enter = fadeIn(tween(240)) + expandVertically(tween(240)),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(140)),
                     ) {
                         resolvedMedia?.let { media ->
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(1.dp)
-                                        .background(BorderSubtle)
+                                        .background(Color.White.copy(alpha = 0.10f)),
                                 )
-                                Text(
-                                    text = "READY TO SAVE",
-                                    color = EmeraldReady,
-                                    fontFamily = SpaceGrotesk,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    letterSpacing = 1.6.sp,
-                                )
+
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(PanelDark)
-                                        .border(1.dp, BorderSubtle)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFF0D0D0E))
+                                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
                                         .padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(14.dp),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         if (media.thumbnail != null) {
@@ -1095,24 +1433,18 @@ private fun DownloaderPage(
                                                 modifier = Modifier
                                                     .size(72.dp)
                                                     .clip(SquircleShape)
-                                                    .border(1.dp, BorderStrong, SquircleShape),
+                                                    .border(1.dp, Color.White.copy(alpha = 0.15f), SquircleShape),
                                             )
                                         } else {
                                             Box(
                                                 modifier = Modifier
                                                     .size(72.dp)
                                                     .clip(SquircleShape)
-                                                    .background(PanelSoft)
-                                                    .border(1.dp, BorderStrong, SquircleShape),
+                                                    .background(Color.White.copy(alpha = 0.04f))
+                                                    .border(1.dp, Color.White.copy(alpha = 0.10f), SquircleShape),
                                                 contentAlignment = Alignment.Center,
                                             ) {
-                                                Text(
-                                                    text = "MEDIA",
-                                                    color = TextMuted,
-                                                    fontFamily = SpaceGrotesk,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 12.sp,
-                                                )
+                                                PlatformVectorIcon(platform = media.platform, size = 28.dp)
                                             }
                                         }
 
@@ -1127,27 +1459,67 @@ private fun DownloaderPage(
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            Spacer(Modifier.height(3.dp))
+                                            Spacer(Modifier.height(2.dp))
                                             Text(
-                                                text = media.creator,
+                                                text = media.creator.ifBlank { "Savewave" },
                                                 color = TextMuted,
                                                 fontFamily = SpaceGrotesk,
                                                 fontSize = 12.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            Spacer(Modifier.height(5.dp))
-                                            val durText = media.duration
-                                                ?.takeIf { it > 0 }
-                                                ?.let { " • ${it / 60}:${(it % 60).toString().padStart(2, '0')}" }
-                                                .orEmpty()
+                                            Spacer(Modifier.height(7.dp))
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                MetaTag {
+                                                    PlatformVectorIcon(platform = media.platform, size = 12.dp)
+                                                    Text(
+                                                        text = media.platform.uppercase(),
+                                                        color = Color(0xFFD6C8BE),
+                                                        fontFamily = SpaceGrotesk,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        fontSize = 10.sp,
+                                                    )
+                                                }
+                                                MetaTag {
+                                                    PhIcon(
+                                                        name = when (media.mediaType) {
+                                                            "audio" -> "audio"
+                                                            "file" -> "file"
+                                                            else -> "video"
+                                                        },
+                                                        tint = Color(0xFFD6C8BE),
+                                                        size = 11.dp,
+                                                    )
+                                                    Text(
+                                                        text = media.mediaType.uppercase(),
+                                                        color = Color(0xFFD6C8BE),
+                                                        fontFamily = SpaceGrotesk,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        fontSize = 10.sp,
+                                                    )
+                                                }
+                                                media.duration?.takeIf { it > 0 }?.let { dur ->
+                                                    MetaTag {
+                                                        Text(
+                                                            text = "${dur / 60}:${(dur % 60).toString().padStart(2, '0')}",
+                                                            color = Color(0xFFD6C8BE),
+                                                            fontFamily = SpaceGrotesk,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            fontSize = 10.sp,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Spacer(Modifier.height(4.dp))
                                             Text(
-                                                text = "${media.platform.uppercase()} • ${media.mediaType.uppercase()}$durText • ${media.qualityLabel}",
-                                                color = BrandRed,
+                                                text = media.qualityLabel,
+                                                color = Color(0xFFF28B74),
                                                 fontFamily = SpaceGrotesk,
                                                 fontWeight = FontWeight.Medium,
                                                 fontSize = 12.sp,
-                                                lineHeight = 14.sp,
                                             )
                                         }
                                     }
@@ -1160,41 +1532,45 @@ private fun DownloaderPage(
                                             height = 46.dp,
                                             modifier = Modifier.fillMaxWidth(),
                                         ) {
+                                            PhIcon(name = "download", tint = Color.White, size = 16.dp)
+                                            Spacer(Modifier.width(7.dp))
                                             Text(
-                                                text = if (downloading) "SAVING ${downloadProgress.toInt()}%" else "SAVE",
+                                                text = if (downloading) "${downloadProgress.toInt()}%" else "Save",
                                                 color = Color.White,
                                                 fontFamily = SpaceGrotesk,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = 12.sp,
-                                                letterSpacing = 1.4.sp,
+                                                fontSize = 14.sp,
                                             )
                                         }
 
                                         if (downloading) {
                                             SlimProgressBar(progress = downloadProgress / 100f)
-                                            if (downloadEtaSec > 0L) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
                                                 Text(
-                                                    text = "ETA ${downloadEtaSec / 60}:${(downloadEtaSec % 60).toString().padStart(2, '0')}",
+                                                    text = if (downloadEtaSec > 0L) {
+                                                        "ETA ${downloadEtaSec / 60}:${(downloadEtaSec % 60).toString().padStart(2, '0')}"
+                                                    } else {
+                                                        "Saving to Downloads/Savewave"
+                                                    },
                                                     color = TextMuted,
                                                     fontFamily = SpaceGrotesk,
                                                     fontSize = 12.sp,
-                                                    textAlign = TextAlign.Center,
-                                                    modifier = Modifier.fillMaxWidth(),
+                                                )
+                                                Text(
+                                                    text = "Cancel",
+                                                    color = Color(0xFFF28B74),
+                                                    fontFamily = SpaceGrotesk,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 12.sp,
+                                                    modifier = Modifier
+                                                        .clickable { onCancelDownload() }
+                                                        .padding(horizontal = 6.dp, vertical = 4.dp),
                                                 )
                                             }
-                                            Text(
-                                                text = "CANCEL",
-                                                color = TextMuted,
-                                                fontFamily = SpaceGrotesk,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 12.sp,
-                                                letterSpacing = 1.sp,
-                                                textAlign = TextAlign.Center,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable { onCancelDownload() }
-                                                    .padding(vertical = 4.dp),
-                                            )
                                         }
                                     }
                                 }
@@ -1205,6 +1581,19 @@ private fun DownloaderPage(
             }
         }
     }
+}
+
+@Composable
+private fun MetaTag(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        content = content,
+    )
 }
 
 @Composable
@@ -1221,46 +1610,56 @@ private fun HistoryPage(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .paperDarkTexture(PanelDark)
             .padding(horizontal = 14.dp, vertical = 20.dp),
     ) {
-        RigCard {
+        RigCard(accentBar = true, borderColor = Color(0x1FFFF0E4)) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "ON-DEVICE DOWNLOAD HISTORY",
-                            color = TextMuted,
-                            fontFamily = SpaceGrotesk,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
-                            letterSpacing = 1.1.sp,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "Stored locally by this app • Never synced",
-                            color = TextDim,
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    if (history.isNotEmpty()) {
-                        RigButton(
-                            onClick = onClearHistory,
-                            variant = RigButtonVariant.OUTLINE,
-                            height = 34.dp,
-                        ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        PhIcon(name = "history", tint = Color(0xFFF28B74), size = 18.dp)
+                        Column {
                             Text(
-                                text = "CLEAR",
+                                text = "History",
                                 color = Color.White,
                                 fontFamily = SpaceGrotesk,
                                 fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                            )
+                            Text(
+                                text = "Stored locally · Never synced",
+                                color = TextDim,
+                                fontFamily = SpaceGrotesk,
                                 fontSize = 12.sp,
-                                letterSpacing = 0.8.sp,
+                            )
+                        }
+                    }
+                    if (history.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.White.copy(alpha = 0.05f))
+                                .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(999.dp))
+                                .clickable { onClearHistory() }
+                                .defaultMinSize(minHeight = 36.dp)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            PhIcon(name = "trash", tint = Color(0xFFD6C8BE), size = 14.dp)
+                            Text(
+                                text = "Clear",
+                                color = Color(0xFFD6C8BE),
+                                fontFamily = SpaceGrotesk,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
                             )
                         }
                     }
@@ -1270,39 +1669,34 @@ private fun HistoryPage(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(PanelDark)
-                            .border(1.dp, BorderSubtle)
-                            .padding(24.dp),
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF0D0D0E))
+                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                            .padding(28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        PhIcon(name = "history", tint = Color(0xFF52525B), size = 28.dp)
                         Text(
-                            text = "No downloads yet.",
-                            color = TextSecondary,
+                            text = "Nothing saved yet.",
+                            color = Color(0xFF8F8279),
                             fontFamily = SpaceGrotesk,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
+                            fontSize = 14.sp,
                         )
-                        Text(
-                            text = "Resolved media you save appears here and stays strictly on your phone.",
-                            color = TextDim,
-                            fontFamily = SpaceGrotesk,
-                            fontSize = 12.sp,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(2.dp))
                         RigButton(
                             onClick = onGoToDownloader,
                             variant = RigButtonVariant.RED,
-                            height = 40.dp,
+                            height = 42.dp,
                         ) {
+                            PhIcon(name = "download", tint = Color.White, size = 15.dp)
+                            Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "OPEN DOWNLOADER",
+                                text = "Open Save",
                                 color = Color.White,
                                 fontFamily = SpaceGrotesk,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                letterSpacing = 1.sp,
+                                fontSize = 13.sp,
                             )
                         }
                     }
@@ -1312,53 +1706,71 @@ private fun HistoryPage(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(PanelDark)
-                                    .border(1.dp, BorderSubtle)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xD10D0D0E))
+                                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
                                     .clickable { onItemClick(item) }
-                                    .padding(14.dp),
+                                    .padding(12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
-                                        .background(PanelSoft)
-                                        .border(1.dp, BorderSubtle),
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.White.copy(alpha = 0.05f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    PlatformVectorIcon(platform = item.platform, size = 18.dp)
+                                    PlatformVectorIcon(platform = item.platform, size = 19.dp)
                                 }
 
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = item.title,
-                                        color = Color.White,
+                                        color = Color(0xFFF8F1E8),
                                         fontFamily = SpaceGrotesk,
                                         fontWeight = FontWeight.SemiBold,
-                                        fontSize = 13.5.sp,
+                                        fontSize = 14.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    Spacer(Modifier.height(2.dp))
-                                    val sourceLabel = item.creator.ifBlank { item.platform.uppercase() }
-                                    Text(
-                                        text = "$sourceLabel • ${item.mediaType.uppercase()} • ${fmt.format(Date(item.timestamp))}",
-                                        color = TextDim,
-                                        fontFamily = SpaceGrotesk,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Text(
+                                            text = item.creator.ifBlank { item.platform.replaceFirstChar(Char::titlecase) },
+                                            color = Color(0xFFA8998E),
+                                            fontFamily = SpaceGrotesk,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        Text("·", color = Color(0xFF71717A), fontSize = 12.sp)
+                                        PhIcon(
+                                            name = when (item.mediaType) {
+                                                "audio" -> "audio"
+                                                "file" -> "file"
+                                                else -> "video"
+                                            },
+                                            tint = Color(0xFFA8998E),
+                                            size = 12.dp,
+                                        )
+                                        Text("·", color = Color(0xFF71717A), fontSize = 12.sp)
+                                        Text(
+                                            text = fmt.format(Date(item.timestamp)),
+                                            color = Color(0xFFA8998E),
+                                            fontFamily = SpaceGrotesk,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                        )
+                                    }
                                 }
 
-                                Text(
-                                    text = "SAVED",
-                                    color = EmeraldReady,
-                                    fontFamily = SpaceGrotesk,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    letterSpacing = 0.8.sp,
-                                )
+                                PhIcon(name = "checkCircle", tint = EmeraldReady, size = 18.dp, contentDescription = "Saved")
                             }
                         }
 
@@ -1370,13 +1782,14 @@ private fun HistoryPage(
                                 height = 42.dp,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
+                                PhIcon(name = "arrowDown", tint = Color.White, size = 15.dp)
+                                Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = "LOAD MORE (${history.size - visibleCount})",
+                                    text = "More (${history.size - visibleCount})",
                                     color = Color.White,
                                     fontFamily = SpaceGrotesk,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    letterSpacing = 1.sp,
+                                    fontSize = 13.sp,
                                 )
                             }
                         }
@@ -1396,44 +1809,121 @@ private fun PrivacyPage(
     autoUpdateEnabled: Boolean,
     onToggleAutoUpdate: (Boolean) -> Unit,
     canUpdate: Boolean,
+    onOpenExternal: (String) -> Unit,
     onCheckUpdates: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().paperDarkTexture(PanelDark).padding(horizontal = 14.dp, vertical = 20.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 20.dp),
     ) {
-        RigCard {
+        RigCard(accentBar = true, borderColor = Color(0x1FFFF0E4)) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(
-                    text = buildAnnotatedString {
-                        append("Your space. ")
-                        withStyle(SpanStyle(color = BrandRed, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic)) { append("Your media.") }
-                    },
-                    color = Color.White, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold,
-                    fontSize = 26.sp, lineHeight = 32.sp,
-                )
-                Text("Simple, private by design.", color = TextMuted, fontFamily = SpaceGrotesk, fontSize = 15.sp)
-                PRIVACY_CARDS.forEach { (title, copy) ->
-                    Column(
-                        modifier = Modifier.fillMaxWidth().clip(ChamferCardShape).background(PanelDark)
-                            .border(1.dp, BorderSubtle, ChamferCardShape).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Text(title, color = Color.White, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text(copy, color = TextMuted, fontFamily = SpaceGrotesk, fontSize = 14.sp, lineHeight = 20.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = buildAnnotatedString {
+                            append("Your space. ")
+                            withStyle(SpanStyle(color = Color(0xFFF28B74), fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic)) {
+                                append("Your media.")
+                            }
+                        },
+                        color = Color.White,
+                        fontFamily = SpaceGrotesk,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 26.sp,
+                        lineHeight = 31.sp,
+                    )
+                    Text(
+                        text = "Private by design.",
+                        color = Color(0xFFC1B4AA),
+                        fontFamily = SpaceGrotesk,
+                        fontSize = 15.sp,
+                    )
+                }
+
+                // 4 privacy cards matching desktop
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PRIVACY_CARDS.forEach { card ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xC70D0D0E))
+                                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                PhIcon(name = card.icon, tint = Color(0xFFF28B74), size = 16.dp)
+                                Text(
+                                    text = card.title,
+                                    color = Color.White,
+                                    fontFamily = SpaceGrotesk,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                )
+                            }
+                            Text(
+                                text = card.copy,
+                                color = Color(0xFFC1B4AA),
+                                fontFamily = SpaceGrotesk,
+                                fontSize = 13.5.sp,
+                                lineHeight = 19.sp,
+                            )
+                        }
                     }
                 }
+
+                // Updates & Credits card matching desktop .app-maintenance
                 Column(
-                    modifier = Modifier.fillMaxWidth().clip(ChamferCardShape).background(PanelDark)
-                        .border(1.dp, BorderSubtle, ChamferCardShape).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(PanelDark)
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text("Updates", color = Color.White, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text("Savewave v$APP_VERSION  /  yt-dlp ${engineState.version}", color = TextMuted, fontFamily = SpaceGrotesk, fontSize = 14.sp)
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PhIcon(name = "refresh", tint = Color(0xFFF28B74), size = 16.dp)
+                            Text(
+                                text = "Updates",
+                                color = Color(0xFFFFF4E9),
+                                fontFamily = SpaceGrotesk,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                            )
+                        }
+                        Text(
+                            text = "Savewave v$APP_VERSION · yt-dlp ${engineState.version}",
+                            color = Color(0xFFC2B3A8),
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 13.sp,
+                        )
+                        Text(
+                            text = "yt-dlp updates automatically in the background",
+                            color = Color(0xFF8F8279),
+                            fontFamily = SpaceGrotesk,
+                            fontSize = 12.sp,
+                        )
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.03f))
+                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
                             .clickable { onToggleAutoUpdate(!autoUpdateEnabled) }
-                            .padding(vertical = 4.dp),
+                            .defaultMinSize(minHeight = 46.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1441,101 +1931,108 @@ private fun PrivacyPage(
                             text = "Automatic updates (every 6h)",
                             color = TextSecondary,
                             fontFamily = SpaceGrotesk,
-                            fontSize = 14.sp,
+                            fontSize = 13.5.sp,
                         )
-                        Text(
-                            text = if (autoUpdateEnabled) "ON" else "OFF",
-                            color = if (autoUpdateEnabled) EmeraldReady else TextMuted,
-                            fontFamily = SpaceGrotesk,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .width(42.dp)
+                                .height(24.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (autoUpdateEnabled) BrandRed else Color.White.copy(alpha = 0.16f))
+                                .padding(3.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .align(if (autoUpdateEnabled) Alignment.CenterEnd else Alignment.CenterStart)
+                                    .clip(CircleShape)
+                                    .background(Color.White),
+                            )
+                        }
                     }
+
                     RigButton(
-                        onClick = onCheckUpdates, enabled = !updatingEngine && canUpdate,
-                        variant = RigButtonVariant.RED, height = 48.dp, modifier = Modifier.fillMaxWidth(),
+                        onClick = onCheckUpdates,
+                        enabled = !updatingEngine && canUpdate,
+                        variant = RigButtonVariant.RED,
+                        height = 46.dp,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
+                        if (updatingEngine && !installingAppUpdate) {
+                            RigSpinner(size = 16.dp)
+                            Spacer(Modifier.width(8.dp))
+                        } else {
+                            PhIcon(
+                                name = if (installingAppUpdate) "download" else "refresh",
+                                tint = Color.White,
+                                size = 16.dp,
+                            )
+                            Spacer(Modifier.width(7.dp))
+                        }
                         Text(
-                            when {
-                                installingAppUpdate -> "INSTALLING $appUpdateProgress%"
-                                updatingEngine -> "CHECKING"
-                                else -> "CHECK FOR UPDATES"
+                            text = when {
+                                installingAppUpdate -> "Installing $appUpdateProgress%"
+                                updatingEngine -> "Checking"
+                                else -> "Check updates"
                             },
                             color = Color.White,
-                            fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                            fontFamily = SpaceGrotesk,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
                         )
                     }
-                    val creditsContext = LocalContext.current
-                    Spacer(Modifier.height(4.dp))
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Color.White.copy(alpha = 0.09f)),
+                    )
+
+                    // Credits & Website bar matching desktop verbatim
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
-                            modifier = Modifier.clickable {
-                                runCatching {
-                                    creditsContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://kuberbassi.com")))
-                                }
-                            },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onOpenExternal("https://kuberbassi.com") }
+                                .defaultMinSize(minHeight = 40.dp)
+                                .padding(horizontal = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            androidx.compose.foundation.Image(
-                                imageVector = androidx.compose.ui.graphics.vector.ImageVector.Builder(
-                                    name = "Copyright",
-                                    defaultWidth = 14.dp,
-                                    defaultHeight = 14.dp,
-                                    viewportWidth = 256f,
-                                    viewportHeight = 256f,
-                                ).addPath(
-                                    pathData = androidx.compose.ui.graphics.vector.PathParser().parsePathString(
-                                        "M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216ZM96,128a32,32,0,0,0,57.6,19.2,8,8,0,0,1,12.8,9.61,48,48,0,1,1,0-57.62,8,8,0,0,1-12.8,9.61A32,32,0,0,0,96,128Z"
-                                    ).toNodes(),
-                                    fill = androidx.compose.ui.graphics.SolidColor(TextMuted),
-                                ).build(),
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
+                            PhIcon(name = "copyright", tint = TextMuted, size = 14.dp)
+                            Text(
+                                text = "Kuber Bassi",
+                                color = TextSecondary,
+                                fontFamily = SpaceGrotesk,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 13.sp,
                             )
-                            Text("Kuber Bassi", color = TextSecondary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Medium, fontSize = 13.sp)
                         }
+
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             listOf(
-                                Triple("Website", "https://savewave.kuberbassi.com/", "M128,24h0A104,104,0,1,0,232,128,104.12,104.12,0,0,0,128,24Zm88,104a87.61,87.61,0,0,1-3.33,24H174.16a157.44,157.44,0,0,0,0-48h38.51A87.61,87.61,0,0,1,216,128ZM102,168H154a115.11,115.11,0,0,1-26,45A115.27,115.27,0,0,1,102,168Zm-3.9-16a140.84,140.84,0,0,1,0-48h59.88a140.84,140.84,0,0,1,0,48ZM40,128a87.61,87.61,0,0,1,3.33-24H81.84a157.44,157.44,0,0,0,0,48H43.33A87.61,87.61,0,0,1,40,128ZM154,88H102a115.11,115.11,0,0,1,26-45A115.27,115.27,0,0,1,154,88Zm52.33,0H170.71a135.28,135.28,0,0,0-22.3-45.6A88.29,88.29,0,0,1,206.37,88ZM107.59,42.4A135.28,135.28,0,0,0,85.29,88H49.63A88.29,88.29,0,0,1,107.59,42.4ZM49.63,168H85.29a135.28,135.28,0,0,0,22.3,45.6A88.29,88.29,0,0,1,49.63,168Zm98.78,45.6a135.28,135.28,0,0,0,22.3-45.6h35.66A88.29,88.29,0,0,1,148.41,213.6Z"),
-                                Triple("GitHub", "https://github.com/kuberbassi/savewave", "M208.31,75.68A59.78,59.78,0,0,0,202.93,28,8,8,0,0,0,196,24a59.75,59.75,0,0,0-48,24H124A59.75,59.75,0,0,0,76,24a8,8,0,0,0-6.93,4,59.78,59.78,0,0,0-5.38,47.68A58.14,58.14,0,0,0,56,104v8a56.06,56.06,0,0,0,48.44,55.47A39.8,39.8,0,0,0,96,192v8H72a24,24,0,0,1-24-24A40,40,0,0,0,8,136a8,8,0,0,0,0,16,24,24,0,0,1,24,24,40,40,0,0,0,40,40H96v16a8,8,0,0,0,16,0V192a24,24,0,0,1,48,0v40a8,8,0,0,0,16,0V192a39.8,39.8,0,0,0-8.44-24.53A56.06,56.06,0,0,0,216,112v-8A58.14,58.14,0,0,0,208.31,75.68ZM200,112a40,40,0,0,1-40,40H112a40,40,0,0,1-40-40v-8a41.74,41.74,0,0,1,6.9-22.48A8,8,0,0,0,80,73.83a43.81,43.81,0,0,1,.79-33.58,43.88,43.88,0,0,1,32.32,20.06A8,8,0,0,0,119.82,64h32.35a8,8,0,0,0,6.74-3.69,43.87,43.87,0,0,1,32.32-20.06A43.81,43.81,0,0,1,192,73.83a8.09,8.09,0,0,0,1,7.65A41.72,41.72,0,0,1,200,104Z"),
-                                Triple("Email", "mailto:me@kuberbassi.com", "M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM203.43,64,128,133.15,52.57,64ZM216,192H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z"),
-                            ).forEach { (desc, url, pathData) ->
+                                Triple("Website", "https://savewave.kuberbassi.com/", "globe"),
+                                Triple("GitHub", "https://github.com/kuberbassi/savewave", "github"),
+                                Triple("Email", "mailto:me@kuberbassi.com", "mail"),
+                            ).forEach { (desc, url, iconName) ->
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(38.dp)
                                         .clip(CircleShape)
                                         .background(Color.White.copy(alpha = 0.05f))
                                         .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                                        .clickable {
-                                            runCatching {
-                                                creditsContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                            }
-                                        },
+                                        .clickable { onOpenExternal(url) },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    androidx.compose.foundation.Image(
-                                        imageVector = androidx.compose.ui.graphics.vector.ImageVector.Builder(
-                                            name = desc,
-                                            defaultWidth = 17.dp,
-                                            defaultHeight = 17.dp,
-                                            viewportWidth = 256f,
-                                            viewportHeight = 256f,
-                                        ).addPath(
-                                            pathData = androidx.compose.ui.graphics.vector.PathParser().parsePathString(pathData).toNodes(),
-                                            fill = androidx.compose.ui.graphics.SolidColor(Color.White),
-                                        ).build(),
-                                        contentDescription = desc,
-                                        modifier = Modifier.size(17.dp),
-                                    )
+                                    PhIcon(name = iconName, tint = Color.White, size = 17.dp, contentDescription = desc)
                                 }
                             }
                         }
@@ -1549,34 +2046,23 @@ private fun PrivacyPage(
 @Composable
 private fun SavewaveWordmark(onOpenWebsite: () -> Unit) {
     Box(
-        modifier = Modifier.fillMaxWidth().navigationBarsPadding().height(65.dp).clipToBounds()
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .height(65.dp)
+            .clipToBounds()
             .clickable(onClickLabel = "Open Savewave website", onClick = onOpenWebsite),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Text("SAVEWAVE", color = Color.White.copy(alpha = 0.10f), fontFamily = SpaceGrotesk,
-            fontWeight = FontWeight.Bold, fontSize = 68.sp, lineHeight = 76.sp,
-            maxLines = 1, softWrap = false)
-    }
-}
-
-private fun sourceStatusBadge(detection: SourceDetection?): String {
-    if (detection == null) return "PASTE MEDIA LINK"
-    if (detection.unavailable) {
-        val label = when (detection.source) {
-            "instagram" -> "INSTAGRAM POST"
-            "facebook" -> "FACEBOOK"
-            "twitter" -> "X / TWITTER"
-            else -> detection.source.uppercase()
-        }
-        return "$label UNAVAILABLE"
-    }
-    return when (detection.source) {
-        "spotify" -> "SPOTIFY MATCH"
-        "soundcloud" -> "SOUNDCLOUD"
-        "youtube" -> "YOUTUBE"
-        "instagram" -> "INSTAGRAM REEL"
-        "threads" -> "THREADS"
-        "direct" -> "DIRECT MEDIA"
-        else -> detection.source.uppercase()
+        Text(
+            text = "SAVEWAVE",
+            color = Color(0x1AF3EEE5),
+            fontFamily = SpaceGrotesk,
+            fontWeight = FontWeight.Bold,
+            fontSize = 68.sp,
+            lineHeight = 76.sp,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }

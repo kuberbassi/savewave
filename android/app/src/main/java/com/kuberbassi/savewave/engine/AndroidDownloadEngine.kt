@@ -15,6 +15,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLDecoder
 import java.util.UUID
 
 data class EngineInitState(
@@ -27,10 +30,159 @@ data class EngineInitState(
 internal fun ytdlpCheckDue(lastCheck: Long, now: Long, force: Boolean): Boolean =
     force || lastCheck <= 0L || now < lastCheck || now - lastCheck >= 86_400_000L
 
+private val DIRECT_EXT_RE = Regex(
+    """\.(mp4|webm|mkv|mov|avi|mp3|m4a|aac|ogg|opus|wav|flac|mid|midi|jpg|jpeg|png|webp|gif|svg|avif|heic|heif|tiff|tif|bmp|ico|psd|m3u8|mpd|srt|vtt|ass|otf|ttf|woff2|zip|7z|rar|tar|gz|tgz|xz|bz2|zst|iso|bin|cue|chd|img|dmg|nes|sfc|smc|gba|gb|gbc|nds|3ds|cia|n64|z64|rvz|wbfs|wua|wad|pbp|cso|nsp|xci|gen|sms|pce|ngp|ws|wsc|vpk|rom|ips|bps|sav|srm|pdf|doc|docx|xls|xlsx|ppt|pptx|csv|txt|epub|mobi|azw3|cbz|cbr|djvu|exe|msi|apk|aab|deb|rpm|appimage|pkg|jar|vsix|whl|wasm|blend|stl|glb|gltf)(?:$|[?#])""",
+    RegexOption.IGNORE_CASE,
+)
+
+private val STREAM_MANIFEST_RE = Regex("""\.(m3u8|mpd)(?:$|[?#])""", RegexOption.IGNORE_CASE)
+private val GDRIVE_FILE_ID_RE = Regex("""^/file/d/([A-Za-z0-9_-]{10,})(?:/|$)""")
+private val GDOCS_ID_RE = Regex("""^/(document|spreadsheets|presentation)/d/([A-Za-z0-9_-]{10,})(?:/|$)""")
+private val IG_REEL_RE = Regex("""^/reels?/[A-Za-z0-9_-]{5,}/?$""")
+
+internal fun isStreamManifestUrl(raw: String): Boolean {
+    val path = runCatching { URL(raw.trim()).path }.getOrNull() ?: return false
+    return STREAM_MANIFEST_RE.containsMatchIn(path)
+}
+
+internal fun isSupportedInstagramReelUrl(raw: String): Boolean {
+    val parsed = runCatching { URL(raw.trim()) }.getOrNull() ?: return false
+    val host = parsed.host.lowercase().removePrefix("www.")
+    return (host == "instagram.com" || host.endsWith(".instagram.com")) && IG_REEL_RE.matches(parsed.path)
+}
+
+internal fun isDirectDownloadExtension(raw: String): Boolean {
+    val parsed = runCatching { URL(raw.trim()) }.getOrNull() ?: return false
+    if (parsed.protocol != "http" && parsed.protocol != "https") return false
+    return DIRECT_EXT_RE.containsMatchIn(parsed.path)
+}
+
+internal fun resolveCloudDirectUrl(raw: String): Pair<String, String>? {
+    val trimmed = raw.trim()
+    val url = runCatching { URL(trimmed) }.getOrNull() ?: return null
+    if (url.protocol != "http" && url.protocol != "https") return null
+    val host = url.host.lowercase().removePrefix("www.")
+    val path = url.path
+    val query = url.query.orEmpty()
+    val params = query.split('&').mapNotNull { pair ->
+        val idx = pair.indexOf('=')
+        if (idx <= 0) null else pair.substring(0, idx) to pair.substring(idx + 1)
+    }
+
+    if (host == "drive.google.com") {
+        GDRIVE_FILE_ID_RE.find(path)?.let { m ->
+            val id = m.groupValues[1]
+            return "https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t" to "Google Drive"
+        }
+        if (path == "/open" || path == "/uc") {
+            val id = params.firstOrNull { it.first == "id" && it.second.length >= 10 }?.second
+            if (id != null) {
+                return "https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t" to "Google Drive"
+            }
+        }
+    }
+
+    if (host == "drive.usercontent.google.com" && path == "/download") {
+        if (params.any { it.first == "id" && it.second.length >= 10 }) {
+            return trimmed to "Google Drive"
+        }
+    }
+
+    if (host == "docs.google.com") {
+        GDOCS_ID_RE.find(path)?.let { m ->
+            val kind = m.groupValues[1]
+            val id = m.groupValues[2]
+            val (fmt, label) = when (kind) {
+                "spreadsheets" -> "xlsx" to "Google Sheet"
+                "presentation" -> "pptx" to "Google Slides"
+                else -> "docx" to "Google Doc"
+            }
+            if (path.endsWith("/export")) return trimmed to label
+            return "https://docs.google.com/$kind/d/$id/export?format=$fmt" to label
+        }
+    }
+
+    if (host == "dropbox.com" && (path.startsWith("/s/") || path.startsWith("/scl/fi/"))) {
+        val kept = params.filter { it.first != "dl" }.map { "${it.first}=${it.second}" }
+        val newQuery = (kept + "dl=1").joinToString("&")
+        val rebuilt = buildString {
+            append(url.protocol).append("://").append(url.authority).append(path)
+            if (newQuery.isNotEmpty()) append('?').append(newQuery)
+        }
+        return rebuilt to "Dropbox"
+    }
+
+    if (host == "github.com") {
+        val segs = path.trimStart('/').split('/', limit = 5)
+        if (segs.size == 5 && segs[2] == "blob" && segs[0].isNotEmpty() && segs[1].isNotEmpty() && segs[3].isNotEmpty()) {
+            if (DIRECT_EXT_RE.containsMatchIn(segs[4])) {
+                return "https://raw.githubusercontent.com/${segs[0]}/${segs[1]}/${segs[3]}/${segs[4]}" to "GitHub file"
+            }
+        }
+    }
+
+    return null
+}
+
+internal fun isCloudHtmlBlock(finalUrl: String, contentType: String?): Boolean {
+    val ct = contentType.orEmpty().lowercase()
+    if (!ct.startsWith("text/html") && !ct.startsWith("application/xhtml+xml")) return false
+    val host = runCatching { URL(finalUrl).host.lowercase().removePrefix("www.") }.getOrNull().orEmpty()
+    return host == "drive.google.com" ||
+        host == "drive.usercontent.google.com" ||
+        host == "docs.google.com" ||
+        host == "dropbox.com" ||
+        host.endsWith(".dropbox.com")
+}
+
+internal fun parseContentDispositionFilename(headerValue: String?): String? {
+    if (headerValue.isNullOrBlank()) return null
+    var plain: String? = null
+    var extUtf8: String? = null
+    for (rawPart in headerValue.split(';')) {
+        val part = rawPart.trim()
+        val idx = part.indexOf('=')
+        if (idx <= 0) continue
+        val key = part.substring(0, idx).trim().lowercase()
+        val value = part.substring(idx + 1).trim()
+        if (key == "filename*") {
+            val cleaned = value.trim('"').substringAfter("''", value.trim('"'))
+            val decoded = runCatching { URLDecoder.decode(cleaned, "UTF-8") }.getOrDefault(cleaned)
+            val base = decoded.substringAfterLast('/').substringAfterLast('\\').trim()
+            if (base.isNotEmpty() && base != "." && base != "..") extUtf8 = base
+        } else if (key == "filename") {
+            val unquoted = value.trim('"', '\'')
+            val base = unquoted.substringAfterLast('/').substringAfterLast('\\').trim()
+            if (base.isNotEmpty() && base != "." && base != "..") plain = base
+        }
+    }
+    return extUtf8 ?: plain
+}
+
+internal fun cloudFallbackFilename(rawUrl: String): String {
+    val url = runCatching { URL(rawUrl) }.getOrNull() ?: return "download.bin"
+    val host = url.host.lowercase().removePrefix("www.")
+    val path = url.path.lowercase()
+    if (host == "docs.google.com") {
+        return when {
+            path.startsWith("/spreadsheets/") -> "google-sheet.xlsx"
+            path.startsWith("/presentation/") -> "google-slides.pptx"
+            else -> "google-doc.docx"
+        }
+    }
+    if (host == "drive.google.com" || host == "drive.usercontent.google.com") {
+        return "google-drive-file.bin"
+    }
+    val tail = url.path.substringAfterLast('/').substringBefore('?').trim()
+    return if (tail.isNotEmpty() && tail != "download" && tail != "export") tail else "download.bin"
+}
+
 class AndroidDownloadEngine(private val context: Context) {
     private val updateMutex = Mutex()
     @Volatile
     private var activeProcessId: String? = null
+    @Volatile
+    private var directCancelRequested: Boolean = false
 
     fun instagramCookieFile(): File = File(context.filesDir, "instagram-session.txt")
 
@@ -79,37 +231,50 @@ class AndroidDownloadEngine(private val context: Context) {
     suspend fun resolveMedia(rawUrl: String, mode: String): Result<ResolvedMedia> =
         withContext(Dispatchers.IO) {
             val detected = SavewaveRustBridge.detectSource(rawUrl)
-            if (detected.unavailable) {
+            val cloudDirect = resolveCloudDirectUrl(rawUrl)
+            val isDirectExt = isDirectDownloadExtension(rawUrl)
+            val isStream = detected.isStreamManifest || isStreamManifestUrl(rawUrl)
+            val isDirectFile = (detected.source == "direct" || cloudDirect != null || isDirectExt) && !isStream
+
+            if (detected.unavailable && cloudDirect == null) {
                 return@withContext Result.failure(IllegalStateException("UNSUPPORTED_SOURCE:This source is not currently supported by Savewave."))
             }
             val validated = SavewaveRustBridge.validateUrl(rawUrl)
             if (validated.isFailure) {
                 return@withContext Result.failure(validated.exceptionOrNull()!!)
             }
-            val url = detected.canonicalUrl
+            val url = cloudDirect?.first ?: detected.canonicalUrl
 
             // Spotify is resolved 100% natively in Rust (savewave-core)!
             if (detected.source == "spotify") {
                 return@withContext SavewaveRustBridge.resolveSpotify(url)
             }
 
-            if (detected.source == "direct" && !detected.isStreamManifest) {
-                val filename = url.substringAfterLast('/').substringBefore('?').ifBlank { "direct-media" }
+            if (isDirectFile) {
+                val filename = if (cloudDirect != null) {
+                    cloudFallbackFilename(url)
+                } else {
+                    url.substringAfterLast('/').substringBefore('?').ifBlank { "direct-file.bin" }
+                }
                 val lower = filename.lowercase()
                 val type = when {
-                    lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp") -> "image"
-                    lower.endsWith(".mp3") || lower.endsWith(".m4a") || lower.endsWith(".wav") || lower.endsWith(".flac") -> "audio"
-                    else -> "video"
+                    lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") ||
+                        lower.endsWith(".webp") || lower.endsWith(".gif") || lower.endsWith(".avif") -> "image"
+                    lower.endsWith(".mp3") || lower.endsWith(".m4a") || lower.endsWith(".wav") ||
+                        lower.endsWith(".flac") || lower.endsWith(".aac") || lower.endsWith(".opus") || lower.endsWith(".ogg") -> "audio"
+                    lower.endsWith(".mp4") || lower.endsWith(".mkv") || lower.endsWith(".webm") ||
+                        lower.endsWith(".mov") || lower.endsWith(".avi") -> "video"
+                    else -> "file"
                 }
                 return@withContext Result.success(
                     ResolvedMedia(
                         platform = "direct",
                         title = SavewaveRustBridge.sanitizeFilename(filename),
-                        creator = "Direct Link",
+                        creator = cloudDirect?.second ?: "Direct file",
                         thumbnail = if (type == "image") url else null,
                         duration = null,
                         mediaType = type,
-                        qualityLabel = "Original direct file",
+                        qualityLabel = cloudDirect?.second ?: "Original file",
                         sourceUrl = url,
                     )
                 )
@@ -176,29 +341,47 @@ class AndroidDownloadEngine(private val context: Context) {
     ): Result<String> = withContext(Dispatchers.IO) {
         val jobId = UUID.randomUUID().toString()
         activeProcessId = jobId
+        directCancelRequested = false
         val tempDir = File(context.cacheDir, "savewave/$jobId").apply { mkdirs() }
         try {
-            val isStreamManifest = SavewaveRustBridge.detectSource(media.sourceUrl).isStreamManifest
+            val isStreamManifest = SavewaveRustBridge.detectSource(media.sourceUrl).isStreamManifest || isStreamManifestUrl(media.sourceUrl)
             if (media.platform == "direct" && !isStreamManifest) {
-                val urlName = media.sourceUrl.substringAfterLast('/').substringBefore('?').ifBlank { "direct-media.bin" }
-                val safeName = SavewaveRustBridge.sanitizeFilename(urlName)
-                val outFile = File(tempDir, safeName)
-                val conn = (java.net.URL(media.sourceUrl).openConnection() as java.net.HttpURLConnection).apply {
+                val targetUrl = resolveCloudDirectUrl(media.sourceUrl)?.first ?: media.sourceUrl
+                val conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15_000
                     readTimeout = 60_000
+                    instanceFollowRedirects = true
                     setRequestProperty("User-Agent", "Savewave/2.0")
                 }
+                val outFile: File
                 try {
-                    if (conn.responseCode !in 200..299) {
-                        return@withContext Result.failure(IllegalStateException("DOWNLOAD_FAILED:HTTP ${conn.responseCode}"))
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        return@withContext Result.failure(IllegalStateException("DOWNLOAD_FAILED:Server returned HTTP $code."))
                     }
+                    val finalUrl = conn.url?.toString() ?: targetUrl
+                    if (isCloudHtmlBlock(finalUrl, conn.contentType)) {
+                        return@withContext Result.failure(
+                            IllegalStateException(
+                                "DOWNLOAD_FAILED:This link is private or requires sign-in in a browser. Make sure sharing is set to 'Anyone with the link'."
+                            )
+                        )
+                    }
+                    val headerName = parseContentDispositionFilename(conn.getHeaderField("Content-Disposition"))
+                    val fallbackName = cloudFallbackFilename(finalUrl)
+                    val safeName = SavewaveRustBridge.sanitizeFilename(headerName ?: fallbackName)
+                    outFile = File(tempDir, safeName)
+
                     val total = conn.contentLengthLong
                     conn.inputStream.use { input ->
                         outFile.outputStream().use { output ->
-                            val buf = ByteArray(16 * 1024)
+                            val buf = ByteArray(32 * 1024)
                             var copied = 0L
                             var read: Int
                             while (input.read(buf).also { read = it } != -1) {
+                                if (directCancelRequested || activeProcessId != jobId) {
+                                    return@withContext Result.failure(IllegalStateException("CANCELLED:Download cancelled."))
+                                }
                                 output.write(buf, 0, read)
                                 copied += read
                                 if (total > 0) {
@@ -275,6 +458,7 @@ class AndroidDownloadEngine(private val context: Context) {
     }
 
     fun cancelActiveDownload() {
+        directCancelRequested = true
         val pid = activeProcessId ?: return
         runCatching { YoutubeDL.getInstance().destroyProcessById(pid) }
         activeProcessId = null
@@ -286,12 +470,38 @@ class AndroidDownloadEngine(private val context: Context) {
             "mp4" -> "video/mp4"
             "mkv" -> "video/x-matroska"
             "webm" -> "video/webm"
+            "mov" -> "video/quicktime"
+            "avi" -> "video/x-msvideo"
             "mp3" -> "audio/mpeg"
             "m4a" -> "audio/mp4"
+            "aac" -> "audio/aac"
+            "wav" -> "audio/wav"
+            "flac" -> "audio/flac"
             "opus", "ogg" -> "audio/ogg"
             "jpg", "jpeg" -> "image/jpeg"
             "png" -> "image/png"
             "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "svg" -> "image/svg+xml"
+            "avif" -> "image/avif"
+            "heic", "heif" -> "image/heif"
+            "pdf" -> "application/pdf"
+            "zip" -> "application/zip"
+            "7z" -> "application/x-7z-compressed"
+            "rar" -> "application/vnd.rar"
+            "tar" -> "application/x-tar"
+            "gz", "tgz" -> "application/gzip"
+            "doc" -> "application/msword"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "xls" -> "application/vnd.ms-excel"
+            "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            "ppt" -> "application/vnd.ms-powerpoint"
+            "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            "csv" -> "text/csv"
+            "txt" -> "text/plain"
+            "epub" -> "application/epub+zip"
+            "apk" -> "application/vnd.android.package-archive"
+            "iso" -> "application/x-iso9660-image"
             else -> "application/octet-stream"
         }
         val values = ContentValues().apply {
