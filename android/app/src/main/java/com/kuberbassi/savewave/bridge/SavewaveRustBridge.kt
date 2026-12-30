@@ -67,6 +67,8 @@ object SavewaveRustBridge {
     @JvmStatic external fun nativeDetectSource(url: String): String
     @JvmStatic external fun nativeValidateUrl(url: String): String
     @JvmStatic external fun nativeResolveSpotify(url: String): String
+    @JvmStatic external fun nativeFetchSpotifyTrack(url: String): String
+    @JvmStatic external fun nativeMatchSpotifyCandidates(trackJson: String, candidatesJson: String): String
     @JvmStatic external fun nativeClassifyError(rawError: String): String
     @JvmStatic external fun nativeSanitizeFilename(rawName: String): String
     @JvmStatic external fun nativeFetchReleaseInfo(): String
@@ -106,11 +108,28 @@ object SavewaveRustBridge {
         }
     }
 
+    fun fetchSpotifyTrackJson(url: String): JSONObject? {
+        if (!ensureLoaded()) return null
+        val json = runCatching { JSONObject(nativeFetchSpotifyTrack(url)) }.getOrNull() ?: return null
+        return if (json.optBoolean("ok", false)) json.optJSONObject("track") else null
+    }
+
+    fun matchSpotifyCandidates(trackJson: JSONObject, candidatesJson: String): Result<ResolvedMedia> {
+        if (!ensureLoaded()) {
+            return Result.failure(IllegalStateException("ENGINE_UNAVAILABLE:Rust core failed to load: $loadError"))
+        }
+        return parseSpotifyResponse(nativeMatchSpotifyCandidates(trackJson.toString(), candidatesJson))
+    }
+
     fun resolveSpotify(url: String): Result<ResolvedMedia> {
         if (!ensureLoaded()) {
             return Result.failure(IllegalStateException("ENGINE_UNAVAILABLE:Rust core failed to load: $loadError"))
         }
-        val json = JSONObject(nativeResolveSpotify(url))
+        return parseSpotifyResponse(nativeResolveSpotify(url))
+    }
+
+    private fun parseSpotifyResponse(raw: String): Result<ResolvedMedia> {
+        val json = JSONObject(raw)
         if (!json.optBoolean("ok", false)) {
             val code = json.optString("code", "MATCH_CONFIDENCE_LOW")
             val message = json.optString("message", "Could not confidently match this Spotify track.")

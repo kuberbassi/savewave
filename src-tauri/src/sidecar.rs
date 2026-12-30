@@ -515,9 +515,83 @@ pub async fn resolve_media_with_sidecar(
     validate_public_url(raw_url)?;
     let url = canonical_media_url(raw_url);
 
-    // Spotify is resolved 100% natively in Rust (savewave-core Spotify Matcher v2)!
+    // Spotify is resolved natively in Rust (savewave-core Spotify Matcher v2),
+    // with a yt-dlp ytsearch5 fallback when Innertube/web search are throttled!
     if source == MediaSource::Spotify {
-        return savewave_core::spotify::resolve_spotify_smart_match(&url).await;
+        return match savewave_core::spotify::resolve_spotify_smart_match(&url).await {
+            Ok(media) => Ok(media),
+            Err(err) if err.code() == ErrorCode::MatchConfidenceLow => {
+                let track = savewave_core::spotify::metadata::get_spotify_metadata(&url).await?;
+                let ytdlp = resolve_binary("yt-dlp");
+                let queries = [
+                    format!("ytsearch5:{} {} official audio", track.primary_artist, track.title),
+                    format!("ytsearch5:{} {}", track.primary_artist, track.title),
+                ];
+                let mut extra = Vec::new();
+                let mut best_choice = None;
+                for q in queries {
+                    let out = new_command(&ytdlp)
+                        .args(["--flat-playlist", "--dump-single-json", "--no-warnings", "--socket-timeout", "12", &q])
+                        .output()
+                        .await;
+                    if let Ok(resp) = out {
+                        if resp.status.success() {
+                            let stdout_text = String::from_utf8_lossy(&resp.stdout);
+                            if let Some(json_line) = stdout_text.lines().rev().find(|l| l.trim_start().starts_with('{')) {
+                                if let Ok(payload) = serde_json::from_str::<Value>(json_line) {
+                                    if let Some(entries) = payload.get("entries").and_then(|v| v.as_array()) {
+                                        for e in entries {
+                                            let Some(id) = e.get("id").and_then(|v| v.as_str()).filter(|s| s.len() == 11) else {
+                                                continue;
+                                            };
+                                            let title = e.get("title").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                                            let uploader = e.get("channel").or_else(|| e.get("uploader")).and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                                            if title.is_empty() || uploader.is_empty() {
+                                                continue;
+                                            }
+                                            let is_topic = uploader.to_ascii_lowercase().ends_with(" - topic");
+                                            let artist = if is_topic {
+                                                uploader[..uploader.len() - " - topic".len()].trim().to_string()
+                                            } else {
+                                                uploader.clone()
+                                            };
+                                            let duration = e.get("duration").and_then(|v| v.as_f64()).map(|d| d.round() as u64);
+                                            extra.push(savewave_core::spotify::MatchCandidate {
+                                                video_id: id.to_string(),
+                                                url: format!("https://www.youtube.com/watch?v={id}"),
+                                                result_type: if is_topic { "song".into() } else { "video".into() },
+                                                title,
+                                                artists: vec![artist.clone()],
+                                                artist: Some(artist),
+                                                uploader: Some(uploader),
+                                                album: None,
+                                                duration,
+                                                explicit: None,
+                                                isrc: None,
+                                                verified: is_topic,
+                                                odesli_linked: false,
+                                                search_stage: Some("ytdlp-ytsearch".into()),
+                                            });
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if let Ok(media) = savewave_core::spotify::resolve_spotify_from_candidates(&track, extra.clone()) {
+                        if !media.selection_required {
+                            return Ok(media);
+                        }
+                        best_choice = Some(media);
+                    }
+                }
+                if let Some(choice) = best_choice {
+                    return Ok(choice);
+                }
+                Err(err)
+            }
+            Err(err) => Err(err),
+        };
     }
 
     // Direct static media links don't need yt-dlp metadata extraction;
@@ -595,10 +669,7 @@ pub async fn resolve_media_with_sidecar(
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let (code, message) = format_classified_error(&stderr);
-        if matches!(
-            code,
-            ErrorCode::AuthRequired | ErrorCode::SourceForbidden | ErrorCode::SourceRejected
-        ) {
+        if code == ErrorCode::AuthRequired {
             crate::auth::clear_site_cookies(source);
         }
         return Err(SavewaveError::new(code, message));
@@ -957,12 +1028,7 @@ pub async fn start_download_job(
                     job.progress.percent = Some(100.0);
                 } else {
                     let (code, message) = format_classified_error(&stderr_buf);
-                    if matches!(
-                        code,
-                        ErrorCode::AuthRequired
-                            | ErrorCode::SourceForbidden
-                            | ErrorCode::SourceRejected
-                    ) {
+                    if code == ErrorCode::AuthRequired {
                         crate::auth::clear_site_cookies(url_source);
                     }
                     job.progress.state = DownloadState::Error;

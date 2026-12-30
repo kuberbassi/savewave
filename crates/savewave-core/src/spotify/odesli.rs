@@ -1,7 +1,18 @@
 use crate::spotify::{MatchCandidate, TrackIdentity};
 use serde_json::Value;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const AUTH_COOLDOWN_SECS: u64 = 600;
+static BLOCKED_UNTIL_SECS: AtomicU64 = AtomicU64::new(0);
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
 
 fn http_client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -21,6 +32,9 @@ pub async fn lookup_youtube_candidates(
     spotify_url: &str,
     track: &TrackIdentity,
 ) -> Vec<MatchCandidate> {
+    if now_secs() < BLOCKED_UNTIL_SECS.load(Ordering::Relaxed) {
+        return Vec::new();
+    }
     let client = http_client();
 
     let endpoint = format!(
@@ -30,6 +44,10 @@ pub async fn lookup_youtube_candidates(
 
     let resp = match client.get(&endpoint).send().await {
         Ok(r) if r.status().is_success() => r,
+        Ok(r) if matches!(r.status().as_u16(), 401 | 403) => {
+            BLOCKED_UNTIL_SECS.store(now_secs() + AUTH_COOLDOWN_SECS, Ordering::Relaxed);
+            return Vec::new();
+        }
         _ => return Vec::new(),
     };
 

@@ -67,6 +67,7 @@ fn version_patterns() -> &'static [(&'static str, Regex)] {
     PATS.get_or_init(|| {
         vec![
             ("remix", Regex::new(r"\bremix\b").unwrap()),
+            ("refix", Regex::new(r"\brefix\b").unwrap()),
             ("live", Regex::new(r"\blive\b|\bconcert\b").unwrap()),
             ("acoustic", Regex::new(r"\bacoustic\b").unwrap()),
             ("remaster", Regex::new(r"\bremaster(?:ed)?\b").unwrap()),
@@ -87,6 +88,11 @@ fn version_patterns() -> &'static [(&'static str, Regex)] {
             ("anniversary", Regex::new(r"\banniversary\b").unwrap()),
         ]
     })
+}
+
+fn parens_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"\s*[\[(][^\])]*[\])]").unwrap())
 }
 
 fn non_song_re() -> &'static Regex {
@@ -436,6 +442,7 @@ fn incompatible_versions(track: &TrackIdentity, candidate: &MatchCandidate) -> V
     let actual: HashSet<&str> = version_markers(&candidate.title).into_iter().collect();
     let required: HashSet<&str> = [
         "remix",
+        "refix",
         "live",
         "acoustic",
         "cover",
@@ -494,6 +501,7 @@ fn authoritative_owner(track: &TrackIdentity, candidate: &MatchCandidate) -> boo
                 || owner == format!("{na} vevo")
                 || owner == format!("{na} official")
                 || owner == format!("{na} official channel")
+                || owner == format!("{na} music")
         })
 }
 
@@ -508,9 +516,7 @@ pub fn evaluate_candidate(track: &TrackIdentity, candidate: &MatchCandidate) -> 
             rejection_reasons.push("ISRC_CONFLICT".into());
         }
     }
-    if !incompatible_versions(track, candidate).is_empty() {
-        rejection_reasons.push("VERSION_CONFLICT".into());
-    }
+    let mut version_conflicts = incompatible_versions(track, candidate);
     if track.explicit == Some(true) && candidate.explicit == Some(false) {
         rejection_reasons.push("EXPLICIT_CONFLICT".into());
     }
@@ -522,11 +528,106 @@ pub fn evaluate_candidate(track: &TrackIdentity, candidate: &MatchCandidate) -> 
 
     let expected_title = canonical_title(&track.title, &track.artists);
     let actual_title = canonical_title(&candidate.title, &track.artists);
-    let title = text_similarity(&expected_title, &actual_title)
+    let mut title = text_similarity(&expected_title, &actual_title)
         .max(text_similarity(
             &feature_agnostic_title(&track.title),
             &feature_agnostic_title(&candidate.title),
         ));
+    // Handle `"Artist | Song Title (Official Music Video)"` titles where `|` precedes the song title
+    // rather than trailing a catalog suffix (`"Song | Movie | Label"`).
+    if candidate.title.contains('|') && title < 0.85 {
+        for seg in candidate.title.split('|') {
+            let trimmed = seg.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let cleaned_seg = canonical_title(trimmed, &track.artists);
+            let seg_sim = text_similarity(&expected_title, &cleaned_seg)
+                .max(text_similarity(&feature_agnostic_title(&track.title), &feature_agnostic_title(trimmed)));
+            title = title.max(seg_sim);
+        }
+    }
+
+    // Handle subtitle qualifiers like `"Why This Kolaveri Di? - The Soup of Love"` vs
+    // `"3 - Why This Kolaveri Di Official Video | ..."` or `"Parish - Orenji Remix"` vs
+    // `"Friday Night Funkin' - Parish (Mid-Fight Masses Mod) [Future Funk Remix]"`.
+    // Version conflicts remain strictly evaluated on the FULL original titles below.
+    if title < 0.85 && (track.title.contains(" - ") || candidate.title.contains(" - ") || candidate.title.contains('|')) {
+        let is_owner_for_seg = authoritative_owner(track, candidate);
+        let core_expected = track
+            .title
+            .split(" - ")
+            .next()
+            .map(|s| canonical_title(s.trim(), &track.artists))
+            .unwrap_or_default();
+        let expected_norm = normalize(&core_expected);
+        let expected_ok = expected_norm.len() >= 5
+            && (expected_norm.split_whitespace().count() >= 2
+                || (is_owner_for_seg && duration_diff.map(|d| d <= 3).unwrap_or(false)));
+        if expected_ok {
+            let cand_parts: Vec<&str> = candidate
+                .title
+                .split('|')
+                .flat_map(|s| s.split(" - "))
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .collect();
+            for part in cand_parts {
+                let cleaned_part = canonical_title(part, &track.artists);
+                let part_sim = text_similarity(&core_expected, &cleaned_part)
+                    .max(text_similarity(&core_expected, &feature_agnostic_title(part)));
+                // Also handle `"Parish (Mid-Fight Masses Mod) [Future Funk Remix]"` where
+                // removing parenthetical/bracket tags reveals the exact base song title.
+                let bare_part = parens_re().replace_all(&cleaned_part, " ").trim().to_string();
+                let bare_sim = if bare_part.len() >= 5 {
+                    text_similarity(&core_expected, &bare_part)
+                } else {
+                    0.0
+                };
+                let best_seg = part_sim.max(bare_sim);
+                if best_seg >= 0.85 {
+                    title = title.max(best_seg * 0.96);
+                }
+            }
+        }
+    }
+
+    // Some artists (e.g. guitar/piano cover creators like Kfir Ochaion, Friedrich Habetler Music,
+    // MattyyyM) publish their own recording to Spotify without "Cover" in the title while titling
+    // their official YouTube upload "... Cover by <Artist>". Allow "cover" ONLY when the channel
+    // is the authoritative Spotify artist itself, the title matches strongly, and duration is close.
+    let is_owner = authoritative_owner(track, candidate);
+    if is_owner
+        && title >= 0.85
+        && duration_diff.map(|d| d <= 15).unwrap_or(false)
+        && version_conflicts.iter().all(|m| *m == "cover")
+    {
+        version_conflicts.retain(|m| *m != "cover");
+    }
+
+    // Similarly, when Spotify appends style descriptors ("- acoustic instrumental", "- A Cappella")
+    // that the artist's OWN channel or Topic upload omits from its title, allow those omitted
+    // expected markers ONLY when the channel is authoritative, title matches strongly, duration is
+    // within 2s, and the candidate introduces ZERO conflicting markers of its own.
+    if is_owner
+        && title >= 0.90
+        && duration_diff.map(|d| d <= 2).unwrap_or(false)
+    {
+        let actual_markers: HashSet<&str> = version_markers(&candidate.title).into_iter().collect();
+        let expected_markers: HashSet<&str> = version_markers(&track.title).into_iter().collect();
+        let only_omitted_style_descriptors = version_conflicts.iter().all(|m| {
+            matches!(*m, "acoustic" | "instrumental" | "acapella")
+                && expected_markers.contains(m)
+                && !actual_markers.contains(m)
+        });
+        if only_omitted_style_descriptors {
+            version_conflicts.clear();
+        }
+    }
+
+    if !version_conflicts.is_empty() {
+        rejection_reasons.push("VERSION_CONFLICT".into());
+    }
 
     let measured_artist = artist_similarity(track, candidate);
 
@@ -539,18 +640,48 @@ pub fn evaluate_candidate(track: &TrackIdentity, candidate: &MatchCandidate) -> 
         && duration_diff.map(|d| d <= 3).unwrap_or(false)
         && (measured_artist >= 0.35 || candidate.odesli_linked);
 
-    let artist = if authoritative_owner(track, candidate) {
+    // Regional / independent record label recovery (e.g. Punjabi/indie channels not in
+    // KNOWN_MUSIC_LABELS): when title matches strongly (>= 0.90), duration matches tightly
+    // (<= 5s), there is no version conflict, and the credited artist(s) appear as whole words
+    // inside the video title (e.g. "Yeh Baby (AUDIO SONG) Garry Sandhu | Fresh Media Records").
+    let label_title_artist_recovery = version_conflicts.is_empty()
+        && title >= 0.90
+        && duration_diff.map(|d| d <= 5).unwrap_or(false)
+        && !non_song_re().is_match(&normalize(&candidate.title))
+        && {
+            let title_norm = normalize(&candidate.title);
+            let title_ascii = transliterate_ascii(&candidate.title);
+            let pa_norm = normalize(&track.primary_artist);
+            let pa_ascii = transliterate_ascii(&track.primary_artist);
+            let primary_in_title = (!pa_norm.is_empty() && contains_whole_words(&pa_norm, &title_norm))
+                || (!pa_ascii.is_empty()
+                    && pa_ascii.len() >= 3
+                    && contains_whole_words(&pa_ascii, &title_ascii));
+            primary_in_title
+        };
+
+    let artist = if is_owner {
         measured_artist.max(0.92)
     } else if localized_catalog_recovery {
         measured_artist.max(0.86)
+    } else if label_title_artist_recovery {
+        measured_artist.max(0.88)
     } else {
         measured_artist
     };
 
     // Tiered duration limit: strict for songs, slightly more generous for official videos
-    // with intros/outros when title + artist are very strong.
+    // (especially major-label lyrical/music videos with intros/outros) when title + artist are strong.
     let base_duration_limit = track.duration.map(|d| (d as f64 * 0.08).max(12.0) as u64);
+    let is_label_uploader = candidate
+        .uploader
+        .as_deref()
+        .map(is_known_music_label)
+        .unwrap_or(false);
     let duration_limit = match base_duration_limit {
+        Some(limit) if candidate.result_type != "song" && title >= 0.90 && is_label_uploader && artist >= 0.78 => {
+            Some(limit.max(30))
+        }
         Some(limit) if candidate.result_type != "song" && title >= 0.90 && artist >= 0.85 => {
             Some(limit.max(25))
         }
@@ -583,6 +714,17 @@ pub fn evaluate_candidate(track: &TrackIdentity, candidate: &MatchCandidate) -> 
             .unwrap_or(false)
     {
         Some(measured_duration.unwrap_or(0.0).max(0.78))
+    } else if candidate.result_type != "song"
+        && is_label_uploader
+        && title >= 0.95
+        && artist >= 0.78
+        && duration_diff
+            .zip(duration_limit)
+            .map(|(d, l)| d <= l)
+            .unwrap_or(false)
+    {
+        // Official label music/lyrical videos often include 15–30s intros or credits.
+        Some(measured_duration.unwrap_or(0.0).max(0.65))
     } else {
         measured_duration
     };
@@ -694,6 +836,84 @@ pub fn rank_candidates(track: &TrackIdentity, candidates: &[MatchCandidate]) -> 
     evaluated.into_iter().map(|(_, e)| e).collect()
 }
 
+/// Safe final fallback that surfaces 1–3 high-relevance candidates for the user's
+/// Choice Modal when strict auto-matching cannot verify artist metadata (e.g. kanji
+/// vs. romaji artist names, indie OST reuploads, or alternate remix/instrumental tags).
+/// Never auto-downloads — the user explicitly picks one.
+pub fn user_choice_candidates(
+    track: &TrackIdentity,
+    candidates: &[MatchCandidate],
+) -> Vec<CandidateEvaluation> {
+    static BAD_AUDIO_RE: OnceLock<Regex> = OnceLock::new();
+    let bad_audio_re = BAD_AUDIO_RE.get_or_init(|| {
+        Regex::new(r"(?i)\b(slowed|sped\s*up|speed\s*up|reverb|nightcore|bass\s*boost(?:ed)?|8d|reaction|tutorial|interview|review|1\s*hour|loop|sings?\s+it)\b").unwrap()
+    });
+    let expected_lower = track.title.to_lowercase();
+    let expect_karaoke_or_inst = expected_lower.contains("instrumental")
+        || expected_lower.contains("karaoke")
+        || track.title.contains("カラオケ")
+        || track.title.contains("オフボーカル");
+
+    let mut out: Vec<CandidateEvaluation> = candidates
+        .iter()
+        .filter(|c| !c.video_id.is_empty() && !c.title.trim().is_empty())
+        .filter(|c| {
+            let ct = c.title.to_lowercase();
+            // Reject audio-alteration traps and fan "but X sings it" re-sings unless explicitly requested.
+            if bad_audio_re.is_match(&ct) && !bad_audio_re.is_match(&expected_lower) {
+                return false;
+            }
+            if !expect_karaoke_or_inst && (ct.contains("karaoke") || ct.contains("カラオケ")) {
+                return false;
+            }
+            true
+        })
+        .filter_map(|c| {
+            let ev = evaluate_candidate(track, c);
+            if ev.rejection_reasons.iter().any(|r| {
+                matches!(
+                    r.as_str(),
+                    "MISSING_IDENTITY" | "ISRC_CONFLICT" | "EXPLICIT_CONFLICT" | "NON_SONG_CONTENT" | "DURATION_MISMATCH"
+                )
+            }) {
+                return None;
+            }
+            let dd = ev.evidence.duration_diff.unwrap_or(u64::MAX);
+            let strict_dur_ok = match track.duration {
+                Some(d) => dd <= ((d as f64 * 0.08).max(6.0).round() as u64).min(15),
+                None => true,
+            };
+            if !strict_dur_ok {
+                return None;
+            }
+            let is_owner = authoritative_owner(track, c);
+            // Case 1: Strong title match + tight duration (cross-script artist or OST reupload).
+            let title_match_ok = ev.evidence.title >= 0.80 && dd <= 10;
+            // Case 2: Authoritative artist channel / Topic upload within 2s (e.g. JP kanji vs romaji title).
+            let owner_exact_dur_ok = is_owner && dd <= 2 && ev.evidence.artist >= 0.90;
+            if title_match_ok || owner_exact_dur_ok {
+                Some(ev)
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    // Sort best user choices first: exact/near-exact duration, authoritative/song type, title+score.
+    out.sort_by(|a, b| {
+        let rank_key = |ev: &CandidateEvaluation| {
+            let owner = if authoritative_owner(track, &ev.candidate) { 1 } else { 0 };
+            let song = if ev.candidate.result_type == "song" { 1 } else { 0 };
+            let exact_t = if ev.evidence.title >= 0.90 { 1 } else { 0 };
+            let inv_dd = 1000.0 - (ev.evidence.duration_diff.unwrap_or(999) as f64);
+            (owner, exact_t, song, (inv_dd * 10.0) as i64, (ev.score * 10.0) as i64)
+        };
+        rank_key(b).cmp(&rank_key(a))
+    });
+    out.truncate(3);
+    out
+}
+
 pub fn confident_match(track: &TrackIdentity, candidates: &[MatchCandidate]) -> Option<CandidateEvaluation> {
     let ranked = rank_candidates(track, candidates);
     let best = ranked.first()?;
@@ -722,7 +942,11 @@ pub fn confident_match(track: &TrackIdentity, candidates: &[MatchCandidate]) -> 
                 .as_deref()
                 .map(is_known_music_label)
                 .unwrap_or(false)
-            && best.evidence.artist >= 0.85);
+            && (best.evidence.artist >= 0.85
+                || (best.evidence.title >= 0.95 && best.evidence.artist >= 0.78)))
+        || (best.evidence.title >= 0.90
+            && best.evidence.artist >= 0.88
+            && best.evidence.duration_diff.map(|d| d <= 5).unwrap_or(false));
     if !structured_or_owned && runner_up.is_none() {
         return None;
     }
@@ -794,6 +1018,29 @@ mod tests {
         let matched = confident_match(&track, &candidates).expect("should match Frozy song");
         assert_eq!(matched.candidate.video_id, "KM1LU0qbb9U");
         assert!(matched.score >= 85.0);
+    }
+
+    #[test]
+    fn matches_artist_pipe_title_format() {
+        let track = TrackIdentity {
+            track_id: "0O45fw2L5vsWpdsOdXwNAR".into(),
+            title: "G.O.A.T.".into(),
+            artist: "Polyphia".into(),
+            artists: vec!["Polyphia".into()],
+            primary_artist: "Polyphia".into(),
+            album: Some("New Levels New Devils".into()),
+            duration: Some(216),
+            release_year: Some(2018),
+            explicit: Some(false),
+            isrc: None,
+            thumbnail: None,
+        };
+        let candidates = vec![
+            sample_candidate("9_gkpYORQLU", "video", "Polyphia | G.O.A.T. (Official Music Video)", &["Polyphia"], Some(216)),
+        ];
+        let matched = confident_match(&track, &candidates).expect("should match Polyphia | G.O.A.T.");
+        assert_eq!(matched.candidate.video_id, "9_gkpYORQLU");
+        assert!(matched.score >= 90.0);
     }
 
     #[test]
@@ -930,5 +1177,277 @@ mod tests {
         );
         let eval_with = evaluate_candidate(&track, &cand_with_feat);
         assert!(eval_with.evidence.artist >= eval_without.evidence.artist);
+    }
+
+    #[test]
+    fn matches_independent_label_audio_upload_and_rejects_refix() {
+        let track = TrackIdentity {
+            track_id: "4bAimZUcP0JK806hdCuAjt".into(),
+            title: "Yeh Baby".into(),
+            artist: "Garry Sandhu".into(),
+            artists: vec!["Garry Sandhu".into()],
+            primary_artist: "Garry Sandhu".into(),
+            album: None,
+            duration: Some(185),
+            release_year: Some(2018),
+            explicit: None,
+            isrc: None,
+            thumbnail: None,
+        };
+        let label_audio = sample_candidate(
+            "-qRIGtz7Svo",
+            "video",
+            "Yeh Baby (AUDIO SONG) Garry Sandhu | 👍 2018",
+            &["Fresh Media Records"],
+            Some(186),
+        );
+        let refix_cand = sample_candidate(
+            "G7RW-KVDeEo",
+            "video",
+            "Yeah Baby Refix | GarrySandhu | Ft. Shehnaaz Gill | Full Video Song",
+            &["Fresh Media Records"],
+            Some(193),
+        );
+        let remix_cand = sample_candidate(
+            "aQpSrM-BUvc",
+            "video",
+            "Yeh Baby (Remix)",
+            &["Garry Sandhu"],
+            Some(196),
+        );
+        assert!(!evaluate_candidate(&track, &refix_cand).accepted);
+        assert!(!evaluate_candidate(&track, &remix_cand).accepted);
+        let matched = confident_match(&track, &[refix_cand, remix_cand, label_audio])
+            .expect("should match independent label audio upload");
+        assert_eq!(matched.candidate.video_id, "-qRIGtz7Svo");
+    }
+
+    #[test]
+    fn allows_cover_marker_only_for_authoritative_owner_within_duration() {
+        let track = TrackIdentity {
+            track_id: "1GD6Sga8h8o799Rl3U6TxE".into(),
+            title: "The House of the Rising Sun (Acoustic)".into(),
+            artist: "Kfir Ochaion".into(),
+            artists: vec!["Kfir Ochaion".into()],
+            primary_artist: "Kfir Ochaion".into(),
+            album: None,
+            duration: Some(200),
+            release_year: None,
+            explicit: None,
+            isrc: None,
+            thumbnail: None,
+        };
+        let own_cover = sample_candidate(
+            "QZQcGxATa9g",
+            "video",
+            "The Animals - The House of the Rising Sun - Acoustic Guitar Cover by Kfir Ochaion - Furch Guitars",
+            &["Kfir Ochaion"],
+            Some(203),
+        );
+        let stranger_cover = sample_candidate(
+            "STRANGER111",
+            "video",
+            "The House of the Rising Sun - Acoustic Guitar Cover by Random Guy",
+            &["Random Guy"],
+            Some(203),
+        );
+        assert!(!evaluate_candidate(&track, &stranger_cover).accepted);
+        let matched = confident_match(&track, &[stranger_cover, own_cover])
+            .expect("should match artist's own cover upload");
+        assert_eq!(matched.candidate.video_id, "QZQcGxATa9g");
+    }
+
+    #[test]
+    fn matches_artist_music_channel_cover_and_omitted_style_descriptors() {
+        // Case 1: "Friedrich Habetler Music" channel suffix + own cover
+        let giorno = TrackIdentity {
+            track_id: "5apwWx6q7SOsHYdCtjNpNE".into(),
+            title: "Giorno's Theme - Giorno Approved".into(),
+            artist: "Friedrich Habetler".into(),
+            artists: vec!["Friedrich Habetler".into()],
+            primary_artist: "Friedrich Habetler".into(),
+            album: None,
+            duration: Some(306),
+            release_year: None,
+            explicit: None,
+            isrc: None,
+            thumbnail: None,
+        };
+        let giorno_vid = sample_candidate(
+            "fOn2uKkcnX8",
+            "video",
+            "Jojo's Bizarre Adventure - Giorno's Theme (Giorno Approved) | The Ultimate Jojo Cover",
+            &["Friedrich Habetler Music"],
+            Some(309),
+        );
+        let matched_g = confident_match(&giorno, &[giorno_vid]).expect("should match Giorno cover");
+        assert_eq!(matched_g.candidate.video_id, "fOn2uKkcnX8");
+
+        // Case 2: Authoritative Topic/artist omitting "- A Cappella" / "- acoustic instrumental"
+        let dooves = TrackIdentity {
+            track_id: "3bEH6tNdI5gvpgK0BpeVgC".into(),
+            title: "Kick Buttowski! (From \"Kick Buttowski: Suburban Daredevil\") - A Cappella".into(),
+            artist: "Mr Dooves".into(),
+            artists: vec!["Mr Dooves".into()],
+            primary_artist: "Mr Dooves".into(),
+            album: None,
+            duration: Some(52),
+            release_year: None,
+            explicit: None,
+            isrc: None,
+            thumbnail: None,
+        };
+        let dooves_song = sample_candidate(
+            "RlLwdm7LVuw",
+            "song",
+            "Kick Buttowski! (From \"Kick Buttowski: Suburban Daredevil\")",
+            &["Mr Dooves"],
+            Some(52),
+        );
+        let matched_d = confident_match(&dooves, &[dooves_song]).expect("should match Mr Dooves Topic song");
+        assert_eq!(matched_d.candidate.video_id, "RlLwdm7LVuw");
+
+        // Case 3: Safety check — if Spotify does NOT say "Instrumental", still REJECT instrumental!
+        let normal = TrackIdentity {
+            track_id: "norm".into(),
+            title: "Kick Buttowski!".into(),
+            artist: "Mr Dooves".into(),
+            artists: vec!["Mr Dooves".into()],
+            primary_artist: "Mr Dooves".into(),
+            album: None,
+            duration: Some(52),
+            release_year: None,
+            explicit: None,
+            isrc: None,
+            thumbnail: None,
+        };
+        let inst_trap = sample_candidate("inst1", "song", "Kick Buttowski! (Instrumental)", &["Mr Dooves"], Some(52));
+        assert!(!evaluate_candidate(&normal, &inst_trap).accepted);
+    }
+
+    #[test]
+    fn matches_dash_subtitle_and_owner_remix_titles() {
+        let parish = TrackIdentity {
+            track_id: "2IoGyf5wkcR7ifgiLwcBsb".into(),
+            title: "Parish - Orenji Remix".into(),
+            artist: "Orenji Music".into(),
+            artists: vec!["Orenji Music".into()],
+            primary_artist: "Orenji Music".into(),
+            album: None,
+            duration: Some(257),
+            release_year: None,
+            explicit: None,
+            isrc: None,
+            thumbnail: None,
+        };
+        let parish_vid = sample_candidate(
+            "ex2KvN3C73s",
+            "video",
+            "Friday Night Funkin' - Parish (Mid-Fight Masses Mod) [Future Funk Remix]",
+            &["Orenji Music"],
+            Some(257),
+        );
+        let orig_trap = sample_candidate(
+            "orig1",
+            "video",
+            "Friday Night Funkin' - Parish",
+            &["Orenji Music"],
+            Some(257),
+        );
+        assert!(!evaluate_candidate(&parish, &orig_trap).accepted);
+        let matched = confident_match(&parish, &[orig_trap, parish_vid])
+            .expect("should match Parish remix");
+        assert_eq!(matched.candidate.video_id, "ex2KvN3C73s");
+    }
+
+    #[test]
+    fn matches_major_label_lyrical_video_with_intro_outro() {
+        let race = TrackIdentity {
+            track_id: "79F3Cm8rSKxKs5l3RxXHIW".into(),
+            title: "Race Saanson Ki".into(),
+            artist: "Pritam, Sunidhi Chauhan, Neeraj Shridhar, Sameer Anjaan".into(),
+            artists: vec![
+                "Pritam".into(),
+                "Sunidhi Chauhan".into(),
+                "Neeraj Shridhar".into(),
+                "Sameer Anjaan".into(),
+            ],
+            primary_artist: "Pritam".into(),
+            album: None,
+            duration: Some(286),
+            release_year: None,
+            explicit: None,
+            isrc: None,
+            thumbnail: None,
+        };
+        let lyrical = sample_candidate(
+            "t0BYh5stK44",
+            "video",
+            "Race Saanson Ki Lyrical - Race | Saif Ali Khan, Bipasha Basu, Katrina Kaif & Akshaye Khanna | Pritam",
+            &["Tips Official"],
+            Some(314),
+        );
+        let matched = confident_match(&race, &[lyrical]).expect("should match Tips Official lyrical video");
+        assert_eq!(matched.candidate.video_id, "t0BYh5stK44");
+        assert!(matched.score >= 82.0);
+    }
+
+    #[test]
+    fn user_choice_candidates_surfaces_cross_script_and_blocks_fan_resings() {
+        let nerves = TrackIdentity {
+            track_id: "2Jq3am6NfYepg0ndZzIauP".into(),
+            title: "Nerves - Anniversary Mix".into(),
+            artist: "atsuover, Rageminer".into(),
+            artists: vec!["atsuover".into(), "Rageminer".into()],
+            primary_artist: "atsuover".into(),
+            album: None,
+            duration: Some(115),
+            release_year: None,
+            explicit: None,
+            isrc: None,
+            thumbnail: None,
+        };
+        let fan_resing = sample_candidate(
+            "OY6aep8Vz-M",
+            "video",
+            "FNF: Hazy River | Nerves (Anniversary Mix) but DrukyLight Sings It",
+            &["The Smoker"],
+            Some(117),
+        );
+        let ost_upload = sample_candidate(
+            "xOS9RS5SAsA",
+            "video",
+            "Nerves (New/Anniversary Mix) - Hazy River OST",
+            &["Yummerッ"],
+            Some(120),
+        );
+        let choices = user_choice_candidates(&nerves, &[fan_resing, ost_upload]);
+        assert_eq!(choices.len(), 1);
+        assert_eq!(choices[0].candidate.video_id, "xOS9RS5SAsA");
+
+        // Cross-script Japanese artist kanji vs romaji
+        let kyun = TrackIdentity {
+            track_id: "4we9UnvDfQXOBUZsc9wz8d".into(),
+            title: "キュンリアス".into(),
+            artist: "Kaede Higuchi".into(),
+            artists: vec!["Kaede Higuchi".into()],
+            primary_artist: "Kaede Higuchi".into(),
+            album: None,
+            duration: Some(228),
+            release_year: None,
+            explicit: None,
+            isrc: None,
+            thumbnail: None,
+        };
+        let mv = sample_candidate(
+            "wKrb1q5hWWI",
+            "video",
+            "樋口楓 「キュンリアス」Music Video【TVアニメOP主題歌】",
+            &["樋口楓【にじさんじ所属】"],
+            Some(229),
+        );
+        let kyun_choices = user_choice_candidates(&kyun, &[mv]);
+        assert_eq!(kyun_choices.len(), 1);
+        assert_eq!(kyun_choices[0].candidate.video_id, "wKrb1q5hWWI");
     }
 }

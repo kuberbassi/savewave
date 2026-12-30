@@ -250,9 +250,71 @@ class AndroidDownloadEngine(private val context: Context) {
             }
             val url = cloudDirect?.first ?: detected.canonicalUrl
 
-            // Spotify is resolved 100% natively in Rust (savewave-core)!
+            // Spotify is resolved natively in Rust (savewave-core), with yt-dlp ytsearch5 fallback
+            // when Innertube/web search are throttled on mobile carrier CGNAT IPs.
             if (detected.source == "spotify") {
-                return@withContext SavewaveRustBridge.resolveSpotify(url)
+                val primary = SavewaveRustBridge.resolveSpotify(url)
+                if (primary.isSuccess) return@withContext primary
+                val errMsg = primary.exceptionOrNull()?.message.orEmpty()
+                if (!errMsg.startsWith("MATCH_CONFIDENCE_LOW:")) return@withContext primary
+
+                val trackJson = SavewaveRustBridge.fetchSpotifyTrackJson(url) ?: return@withContext primary
+                val title = trackJson.optString("title").trim()
+                val primaryArtist = trackJson.optString("primaryArtist").trim()
+                if (title.isEmpty() || primaryArtist.isEmpty()) return@withContext primary
+
+                val collected = org.json.JSONArray()
+                var bestChoice: Result<ResolvedMedia>? = null
+                val queries = listOf(
+                    "ytsearch5:$primaryArtist $title official audio",
+                    "ytsearch5:$primaryArtist $title",
+                )
+                for (q in queries) {
+                    val out = runCatching {
+                        val req = YoutubeDLRequest(q).apply {
+                            addOption("--flat-playlist")
+                            addOption("--dump-single-json")
+                            addOption("--no-warnings")
+                            addOption("--socket-timeout", "12")
+                        }
+                        updateMutex.withLock { YoutubeDL.getInstance().execute(req) }.out
+                    }.getOrNull() ?: continue
+                    val payloadStr = extractJsonPayload(out) ?: continue
+                    val entries = runCatching { JSONObject(payloadStr).optJSONArray("entries") }.getOrNull() ?: continue
+                    for (i in 0 until entries.length()) {
+                        val e = entries.optJSONObject(i) ?: continue
+                        val id = e.optString("id").takeIf { it.length == 11 } ?: continue
+                        val candTitle = e.optString("title").trim()
+                        val uploader = e.optString("channel").ifBlank { e.optString("uploader") }.trim()
+                        if (candTitle.isEmpty() || uploader.isEmpty()) continue
+                        val isTopic = uploader.lowercase().endsWith(" - topic")
+                        val cleanArtist = if (isTopic) uploader.dropLast(" - topic".length).trim() else uploader
+                        val dur = if (e.has("duration") && !e.isNull("duration")) Math.round(e.optDouble("duration")) else null
+                        collected.put(
+                            JSONObject().apply {
+                                put("videoId", id)
+                                put("url", "https://www.youtube.com/watch?v=$id")
+                                put("resultType", if (isTopic) "song" else "video")
+                                put("title", candTitle)
+                                put("artists", org.json.JSONArray().put(cleanArtist))
+                                put("artist", cleanArtist)
+                                put("uploader", uploader)
+                                if (dur != null && dur > 0L) put("duration", dur)
+                                put("verified", isTopic)
+                                put("odesliLinked", false)
+                                put("searchStage", "ytdlp-ytsearch")
+                            }
+                        )
+                    }
+                    if (collected.length() > 0) {
+                        val matched = SavewaveRustBridge.matchSpotifyCandidates(trackJson, collected.toString())
+                        if (matched.isSuccess) {
+                            if (matched.getOrNull()?.selectionRequired != true) return@withContext matched
+                            bestChoice = matched
+                        }
+                    }
+                }
+                return@withContext bestChoice ?: primary
             }
 
             if (isDirectFile) {
@@ -332,9 +394,8 @@ class AndroidDownloadEngine(private val context: Context) {
                 )
             } catch (e: Exception) {
                 val classified = SavewaveRustBridge.classifyError(e.message ?: "")
-                if (detected.source == "instagram" &&
-                    (classified.code == "AUTH_REQUIRED" || classified.code == "SOURCE_FORBIDDEN")
-                ) {
+                // Only clear saved cookies when Instagram explicitly rejects the session as unauthenticated.
+                if (detected.source == "instagram" && classified.code == "AUTH_REQUIRED") {
                     instagramCookieFile().delete()
                 }
                 Result.failure(IllegalStateException("${classified.code}:${classified.message}"))
@@ -430,7 +491,7 @@ class AndroidDownloadEngine(private val context: Context) {
                     addOption("-f", "best")
                 } else {
                     addOption("-f", "bestvideo+bestaudio/best")
-                    addOption("--merge-output-format", "mp4")
+                    addOption("--merge-output-format", "mp4/mkv")
                 }
             }
 

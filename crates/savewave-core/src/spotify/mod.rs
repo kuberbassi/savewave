@@ -160,6 +160,16 @@ pub async fn resolve_spotify_decision(track: &TrackIdentity) -> MatchDecision {
     // while keeping Odesli direct hits if YTM search missed them!
     pool.extend(odesli_res);
 
+    // Only hit youtube.com/results if YTM/Odesli yielded nothing (avoids triggering Google /sorry rate limits!).
+    if pool.is_empty() {
+        for mut c in ytm::search_youtube_web(&q_all).await {
+            if odesli_ids.contains(&c.video_id) {
+                c.odesli_linked = true;
+            }
+            pool.push(c);
+        }
+    }
+
     let deduped = dedupe_candidates(pool.clone());
     if let Some(best) = matcher::confident_match(track, &deduped) {
         let alternatives = matcher::rank_candidates(track, &deduped)
@@ -175,6 +185,7 @@ pub async fn resolve_spotify_decision(track: &TrackIdentity) -> MatchDecision {
     let ascii_artist = matcher::transliterate_ascii(&track.primary_artist);
     let ascii_title = matcher::transliterate_ascii(&track.title);
     let q_ascii = format!("{ascii_title} {ascii_artist}").trim().to_string();
+    let q_official = format!("{q_primary} official audio");
 
     let (ytm_isrc, ytm_primary, ytm_title_only, ytm_ascii, ytm_videos) = tokio::join!(
         async {
@@ -202,6 +213,7 @@ pub async fn resolve_spotify_decision(track: &TrackIdentity) -> MatchDecision {
         ytm::search_youtube_music(&q_all, "videos"),
     );
 
+    let mut stage2_added = false;
     for (stage_name, batch) in [
         ("isrc-song", ytm_isrc),
         ("primary-artist-song", ytm_primary),
@@ -210,10 +222,22 @@ pub async fn resolve_spotify_decision(track: &TrackIdentity) -> MatchDecision {
         ("music-video", ytm_videos),
     ] {
         for mut c in batch {
+            stage2_added = true;
             if odesli_ids.contains(&c.video_id) {
                 c.odesli_linked = true;
             }
             c.search_stage = Some(stage_name.into());
+            pool.push(c);
+        }
+    }
+
+    // Only query youtube.com/results as a last-resort fallback if YTM returned nothing.
+    if !stage2_added && pool.is_empty() {
+        for mut c in ytm::search_youtube_web(&q_official).await {
+            if odesli_ids.contains(&c.video_id) {
+                c.odesli_linked = true;
+            }
+            c.search_stage = Some("youtube-web-audio".into());
             pool.push(c);
         }
     }
@@ -251,9 +275,11 @@ pub async fn resolve_spotify_decision(track: &TrackIdentity) -> MatchDecision {
     }
 }
 
-pub async fn resolve_spotify_smart_match(url: &str) -> Result<ResolvedMedia, SavewaveError> {
-    let track = metadata::get_spotify_metadata(url).await?;
-    match resolve_spotify_decision(&track).await {
+fn decision_to_resolved_media(
+    track: &TrackIdentity,
+    decision: MatchDecision,
+) -> Result<ResolvedMedia, SavewaveError> {
+    match decision {
         MatchDecision::Matched { best, alternatives } => {
             let quality_label = if best.evidence.isrc_match {
                 "ISRC exact match".to_string()
@@ -271,9 +297,9 @@ pub async fn resolve_spotify_smart_match(url: &str) -> Result<ResolvedMedia, Sav
             Ok(ResolvedMedia {
                 success: true,
                 platform: MediaSource::Spotify,
-                title: track.title,
-                creator: track.artist,
-                thumbnail: track.thumbnail,
+                title: track.title.clone(),
+                creator: track.artist.clone(),
+                thumbnail: track.thumbnail.clone(),
                 duration: track.duration.or(best.candidate.duration),
                 media_type: "audio".to_string(),
                 quality_label,
@@ -304,9 +330,9 @@ pub async fn resolve_spotify_smart_match(url: &str) -> Result<ResolvedMedia, Sav
             Ok(ResolvedMedia {
                 success: true,
                 platform: MediaSource::Spotify,
-                title: track.title,
-                creator: track.artist,
-                thumbnail: track.thumbnail,
+                title: track.title.clone(),
+                creator: track.artist.clone(),
+                thumbnail: track.thumbnail.clone(),
                 duration: track.duration,
                 media_type: "audio".to_string(),
                 quality_label: "Your choice required".to_string(),
@@ -320,4 +346,50 @@ pub async fn resolve_spotify_smart_match(url: &str) -> Result<ResolvedMedia, Sav
             Err(SavewaveError::from_code(ErrorCode::MatchConfidenceLow))
         }
     }
+}
+
+/// Scores externally gathered candidates (e.g. `yt-dlp ytsearch5:` fallback when
+/// Innertube POST / web search are throttled on mobile carrier IPs) using the exact same matcher.
+pub fn resolve_spotify_from_candidates(
+    track: &TrackIdentity,
+    candidates: Vec<MatchCandidate>,
+) -> Result<ResolvedMedia, SavewaveError> {
+    let deduped = dedupe_candidates(candidates);
+    let decision = if let Some(best) = matcher::confident_match(track, &deduped) {
+        let alternatives = matcher::rank_candidates(track, &deduped)
+            .into_iter()
+            .map(|e| e.candidate)
+            .filter(|c| c.video_id != best.candidate.video_id && matcher::same_recording(track, &best.candidate, c))
+            .take(2)
+            .collect();
+        MatchDecision::Matched { best, alternatives }
+    } else {
+        let plausible: Vec<CandidateEvaluation> = matcher::rank_candidates(track, &deduped)
+            .into_iter()
+            .filter(|e| e.score >= 76.0)
+            .take(2)
+            .collect();
+        if plausible.len() == 2 {
+            MatchDecision::Ambiguous { options: plausible }
+        } else if plausible.len() == 1 && plausible[0].score >= 80.0 {
+            MatchDecision::Matched {
+                best: plausible[0].clone(),
+                alternatives: Vec::new(),
+            }
+        } else {
+            let choices = matcher::user_choice_candidates(track, &deduped);
+            if !choices.is_empty() {
+                MatchDecision::Ambiguous { options: choices }
+            } else {
+                MatchDecision::Rejected { best_plausible: plausible }
+            }
+        }
+    };
+    decision_to_resolved_media(track, decision)
+}
+
+pub async fn resolve_spotify_smart_match(url: &str) -> Result<ResolvedMedia, SavewaveError> {
+    let track = metadata::get_spotify_metadata(url).await?;
+    let decision = resolve_spotify_decision(&track).await;
+    decision_to_resolved_media(&track, decision)
 }

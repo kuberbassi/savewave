@@ -2,16 +2,29 @@ use crate::spotify::MatchCandidate;
 use regex::Regex;
 use serde_json::{json, Value};
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::RwLock;
 
 const YTM_HOME: &str = "https://music.youtube.com/";
+const YT_RESULTS: &str = "https://www.youtube.com/results";
 const USER_AGENT: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36";
 
 const PARAMS_SONGS: &str = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D";
 const PARAMS_VIDEOS: &str = "EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D";
+const YTM_FORBIDDEN_COOLDOWN_SECS: u64 = 30;
+const YT_WEB_BLOCK_COOLDOWN_SECS: u64 = 60;
+static YTM_BLOCKED_UNTIL_SECS: AtomicU64 = AtomicU64::new(0);
+static YT_WEB_BLOCKED_UNTIL_SECS: AtomicU64 = AtomicU64::new(0);
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
 
 #[derive(Clone)]
 struct YtmSession {
@@ -91,7 +104,14 @@ async fn bootstrap(force: bool) -> Option<YtmSession> {
     Some(session)
 }
 
+pub fn is_ytm_search_blocked() -> bool {
+    now_secs() < YTM_BLOCKED_UNTIL_SECS.load(Ordering::Relaxed)
+}
+
 pub async fn search_youtube_music(query: &str, filter: &str) -> Vec<MatchCandidate> {
+    if is_ytm_search_blocked() {
+        return Vec::new();
+    }
     let params = match filter {
         "songs" => PARAMS_SONGS,
         _ => PARAMS_VIDEOS,
@@ -110,7 +130,8 @@ pub async fn search_youtube_music(query: &str, filter: &str) -> Vec<MatchCandida
                 "client": {
                     "clientName": "WEB_REMIX",
                     "clientVersion": session.client_version,
-                    "hl": "en"
+                    "hl": "en",
+                    "gl": "US"
                 }
             },
             "query": query,
@@ -127,6 +148,15 @@ pub async fn search_youtube_music(query: &str, filter: &str) -> Vec<MatchCandida
             .await
         {
             Ok(r) if r.status().is_success() => r,
+            Ok(r) if matches!(r.status().as_u16(), 401 | 403) => {
+                // Only enter brief cooldown after the retry also returns 401/403.
+                *session_cache().write().await = None;
+                if attempt == 1 {
+                    YTM_BLOCKED_UNTIL_SECS.store(now_secs() + YTM_FORBIDDEN_COOLDOWN_SECS, Ordering::Relaxed);
+                    return Vec::new();
+                }
+                continue;
+            }
             _ => {
                 *session_cache().write().await = None;
                 continue;
@@ -141,6 +171,152 @@ pub async fn search_youtube_music(query: &str, filter: &str) -> Vec<MatchCandida
         }
     }
     Vec::new()
+}
+
+fn urlencode_query(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() + 16);
+    for b in input.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+fn initial_data_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?s)var ytInitialData = (\{.*?\});</script>").unwrap())
+}
+
+fn collect_video_renderers<'a>(value: &'a Value, out: &mut Vec<&'a Value>) {
+    match value {
+        Value::Object(map) => {
+            if let Some(renderer) = map.get("videoRenderer") {
+                out.push(renderer);
+            }
+            for child in map.values() {
+                collect_video_renderers(child, out);
+            }
+        }
+        Value::Array(arr) => {
+            for child in arr {
+                collect_video_renderers(child, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn parse_youtube_web_results(html: &str) -> Vec<MatchCandidate> {
+    let Some(caps) = initial_data_re().captures(html) else {
+        return Vec::new();
+    };
+    let Ok(payload) = serde_json::from_str::<Value>(&caps[1]) else {
+        return Vec::new();
+    };
+    let mut renderers = Vec::new();
+    collect_video_renderers(&payload, &mut renderers);
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for renderer in renderers {
+        let Some(video_id) = renderer.get("videoId").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        if video_id.len() != 11 || !seen.insert(video_id.to_string()) {
+            continue;
+        }
+        let title = renderer.get("title").map(text_of).unwrap_or_default();
+        if title.is_empty() {
+            continue;
+        }
+        let owner = renderer
+            .get("ownerText")
+            .or_else(|| renderer.get("longBylineText"))
+            .or_else(|| renderer.get("shortBylineText"))
+            .map(text_of)
+            .unwrap_or_default();
+        if owner.is_empty() {
+            continue;
+        }
+        let duration = renderer
+            .get("lengthText")
+            .map(text_of)
+            .as_deref()
+            .and_then(parse_duration_seconds);
+        let badges_str = renderer
+            .get("ownerBadges")
+            .map(|b| b.to_string())
+            .unwrap_or_default();
+        let verified = badges_str.contains("BADGE_STYLE_TYPE_VERIFIED")
+            || badges_str.contains("OFFICIAL_ARTIST");
+        let is_topic = owner.trim().to_ascii_lowercase().ends_with(" - topic");
+        let clean_artist = if is_topic {
+            owner.trim()[..owner.trim().len() - " - topic".len()].trim().to_string()
+        } else {
+            owner.trim().to_string()
+        };
+        let result_type = if is_topic { "song" } else { "video" };
+
+        out.push(MatchCandidate {
+            url: format!("https://www.youtube.com/watch?v={video_id}"),
+            video_id: video_id.to_string(),
+            result_type: result_type.to_string(),
+            title,
+            artists: vec![clean_artist.clone()],
+            artist: Some(clean_artist),
+            uploader: Some(owner.trim().to_string()),
+            album: None,
+            duration,
+            explicit: None,
+            isrc: None,
+            verified: verified || is_topic,
+            odesli_linked: false,
+            search_stage: Some("youtube-web-search".to_string()),
+        });
+        if out.len() >= 20 {
+            break;
+        }
+    }
+    out
+}
+
+/// Fast anonymous fallback via GET youtube.com/results (`ytInitialData`).
+/// Keeps Spotify matching working reliably even when Innertube POST / Odesli return 401/403.
+pub async fn search_youtube_web(query: &str) -> Vec<MatchCandidate> {
+    if now_secs() < YT_WEB_BLOCKED_UNTIL_SECS.load(Ordering::Relaxed) {
+        return Vec::new();
+    }
+    let url = format!("{YT_RESULTS}?search_query={}&hl=en", urlencode_query(query));
+    let client = http_client();
+    let resp = match client
+        .get(&url)
+        .header("Accept-Language", "en-US,en;q=0.9")
+        .send()
+        .await
+    {
+        Ok(r) if r.status().is_success() => {
+            if r.url().path().starts_with("/sorry") {
+                YT_WEB_BLOCKED_UNTIL_SECS.store(now_secs() + YT_WEB_BLOCK_COOLDOWN_SECS, Ordering::Relaxed);
+                return Vec::new();
+            }
+            r
+        }
+        Ok(r) if matches!(r.status().as_u16(), 429 | 403 | 503) => {
+            YT_WEB_BLOCKED_UNTIL_SECS.store(now_secs() + YT_WEB_BLOCK_COOLDOWN_SECS, Ordering::Relaxed);
+            return Vec::new();
+        }
+        _ => return Vec::new(),
+    };
+    let Ok(html) = resp.text().await else {
+        return Vec::new();
+    };
+    let parsed = parse_youtube_web_results(&html);
+    if parsed.is_empty() {
+        YT_WEB_BLOCKED_UNTIL_SECS.store(now_secs() + YT_WEB_BLOCK_COOLDOWN_SECS, Ordering::Relaxed);
+    }
+    parsed
 }
 
 pub fn parse_duration_seconds(raw: &str) -> Option<u64> {

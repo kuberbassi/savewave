@@ -8,7 +8,10 @@ use savewave_core::sources::{
     canonical_media_url, detect_source, is_stream_manifest_url, is_unavailable_source,
     validate_public_url,
 };
-use savewave_core::spotify::resolve_spotify_smart_match;
+use savewave_core::spotify::{
+    metadata::get_spotify_metadata, resolve_spotify_from_candidates, resolve_spotify_smart_match,
+    MatchCandidate, TrackIdentity,
+};
 use savewave_core::updater::{fetch_release_info, verify_ed25519_spki};
 use serde_json::json;
 use std::sync::OnceLock;
@@ -82,6 +85,47 @@ pub extern "system" fn Java_com_kuberbassi_savewave_bridge_SavewaveRustBridge_na
     let payload = match result {
         Ok(media) => json!({ "ok": true, "media": media }),
         Err(e) => json!({ "ok": false, "code": e.code().as_str(), "message": e.message() }),
+    };
+    write_jstring(&env, &payload.to_string())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_kuberbassi_savewave_bridge_SavewaveRustBridge_nativeFetchSpotifyTrack(
+    mut env: JNIEnv,
+    _class: JClass,
+    url: JString,
+) -> jstring {
+    let raw = read_jstring(&mut env, url);
+    let result = runtime().block_on(get_spotify_metadata(&raw));
+    let payload = match result {
+        Ok(track) => json!({ "ok": true, "track": track }),
+        Err(e) => json!({ "ok": false, "code": e.code().as_str(), "message": e.message() }),
+    };
+    write_jstring(&env, &payload.to_string())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_kuberbassi_savewave_bridge_SavewaveRustBridge_nativeMatchSpotifyCandidates(
+    mut env: JNIEnv,
+    _class: JClass,
+    track_json: JString,
+    candidates_json: JString,
+) -> jstring {
+    let track_raw = read_jstring(&mut env, track_json);
+    let cand_raw = read_jstring(&mut env, candidates_json);
+    let payload = match (
+        serde_json::from_str::<TrackIdentity>(&track_raw),
+        serde_json::from_str::<Vec<MatchCandidate>>(&cand_raw),
+    ) {
+        (Ok(track), Ok(cands)) => match resolve_spotify_from_candidates(&track, cands) {
+            Ok(media) => json!({ "ok": true, "media": media }),
+            Err(e) => json!({ "ok": false, "code": e.code().as_str(), "message": e.message() }),
+        },
+        _ => json!({
+            "ok": false,
+            "code": "MATCH_CONFIDENCE_LOW",
+            "message": "Could not confidently match this Spotify track. Try a direct YouTube link instead.",
+        }),
     };
     write_jstring(&env, &payload.to_string())
 }

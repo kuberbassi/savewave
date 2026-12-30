@@ -387,8 +387,8 @@ fun SavewaveApp(sharedUrl: String? = null) {
                 while (isActive) {
                     autoUpdatingEngine = true
                     try {
-                        val checked = runCatching { engine.updateEngineBinary(force = false) }
-                        engineState = engineState.copy(version = if (checked.isSuccess) engine.currentVersion() else "unknown")
+                        runCatching { engine.updateEngineBinary(force = false) }
+                        engineState = engineState.copy(version = engine.currentVersion())
                     } finally {
                         autoUpdatingEngine = false
                     }
