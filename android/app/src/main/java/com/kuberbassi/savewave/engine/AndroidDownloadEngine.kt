@@ -45,6 +45,11 @@ internal fun isStreamManifestUrl(raw: String): Boolean {
     return STREAM_MANIFEST_RE.containsMatchIn(path)
 }
 
+internal fun extractJsonPayload(raw: String): String? =
+    raw.lineSequence()
+        .map { it.trim() }
+        .lastOrNull { it.startsWith('{') && it.endsWith('}') }
+
 internal fun isSupportedInstagramReelUrl(raw: String): Boolean {
     val parsed = runCatching { URL(raw.trim()) }.getOrNull() ?: return false
     val host = parsed.host.lowercase().removePrefix("www.")
@@ -287,13 +292,16 @@ class AndroidDownloadEngine(private val context: Context) {
                     addOption("--no-playlist")
                     addOption("--skip-download")
                     addOption("--socket-timeout", "15")
-                    addOption("--force-ipv4")
                     if (detected.source == "instagram" && instagramCookieFile().exists()) {
                         addOption("--cookies", instagramCookieFile().absolutePath)
                     }
                 }
                 val resp = updateMutex.withLock { YoutubeDL.getInstance().execute(req) }
-                val info = JSONObject(resp.out)
+                val jsonPayload = extractJsonPayload(resp.out)
+                    ?: return@withContext Result.failure(
+                        IllegalStateException("NO_MEDIA_FOUND:No readable media metadata was returned for this link.")
+                    )
+                val info = JSONObject(jsonPayload)
                 val title = info.optString("title", "Untitled media").trim()
                 val creator = info.optString("uploader")
                     .ifBlank { info.optString("channel") }
@@ -407,7 +415,6 @@ class AndroidDownloadEngine(private val context: Context) {
                 addOption("--socket-timeout", "20")
                 addOption("--retries", "5")
                 addOption("--fragment-retries", "5")
-                addOption("--force-ipv4")
                 if (isStreamManifest) {
                     addOption("--concurrent-fragments", "4")
                 }

@@ -453,7 +453,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
             val raw = err.message ?: "Download failed."
             val code = raw.substringBefore(':', "")
             val msg = raw.substringAfter(':', raw)
-            if (code == "AUTH_REQUIRED") {
+            if (code == "AUTH_REQUIRED" && media.platform == "instagram") {
                 notice = NoticeModal(
                     title = "Instagram login required",
                     message = "Instagram blocked anonymous access to this Reel. Sign in once; your session stays only on your device.",
@@ -462,6 +462,15 @@ fun SavewaveApp(sharedUrl: String? = null) {
                         notice = null
                         pendingRetryAfterAuth = true
                         showInstagramLogin = true
+                    },
+                )
+            } else if (code == "AUTH_REQUIRED") {
+                notice = NoticeModal(
+                    title = "Verification required",
+                    message = if (media.platform == "youtube") {
+                        "YouTube asked to verify you're not a bot on this network. Try updating the engine in Settings or switching networks."
+                    } else {
+                        msg
                     },
                 )
             } else {
@@ -538,7 +547,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
                 val raw = err.message ?: "Could not load link."
                 val code = raw.substringBefore(':', "")
                 val msg = raw.substringAfter(':', raw)
-                if (code == "AUTH_REQUIRED") {
+                if (code == "AUTH_REQUIRED" && currentInfo?.key == "INSTAGRAM") {
                     notice = NoticeModal(
                         title = "Instagram login required",
                         message = "Instagram blocked anonymous access to this Reel. Sign in once; your session stays only on your device.",
@@ -547,6 +556,15 @@ fun SavewaveApp(sharedUrl: String? = null) {
                             notice = null
                             pendingRetryAfterAuth = true
                             showInstagramLogin = true
+                        },
+                    )
+                } else if (code == "AUTH_REQUIRED") {
+                    notice = NoticeModal(
+                        title = "Verification required",
+                        message = if (currentInfo?.key == "YOUTUBE") {
+                            "YouTube asked to verify you're not a bot on this network. Try updating the engine in Settings or switching networks."
+                        } else {
+                            msg
                         },
                     )
                 } else {

@@ -50,7 +50,7 @@ impl ErrorCode {
             ErrorCode::UnsupportedSource => "This source is not currently supported by Savewave.",
             ErrorCode::EngineUnavailable => "The local media engine is unavailable right now.",
             ErrorCode::AuthRequired => {
-                "Instagram blocked anonymous access to this Reel. Log in once to proceed."
+                "This site requires login or bot verification to access this link."
             }
             ErrorCode::SourceForbidden => {
                 "This media is private, age-restricted, or blocked in your region."
@@ -136,6 +136,25 @@ pub fn classify_error_text(raw: &str) -> ErrorCode {
     {
         return ErrorCode::SourceNotFound;
     }
+    if lower.contains("no video could be found")
+        || lower.contains("no video formats found")
+        || lower.contains("no media found")
+        || lower.contains("there is no video")
+        || lower.contains("does not contain a video")
+    {
+        return ErrorCode::NoMediaFound;
+    }
+    if lower.contains("requested format is not available")
+        || lower.contains("failed to extract any player response")
+        || lower.contains("unable to extract")
+        || lower.contains("http error 400")
+        || lower.contains("http error 500")
+        || lower.contains("http error 502")
+        || lower.contains("http error 503")
+        || lower.contains("http error 504")
+    {
+        return ErrorCode::SourceRejected;
+    }
     if lower.contains("timed out") || lower.contains("timeout") {
         return ErrorCode::Timeout;
     }
@@ -143,6 +162,9 @@ pub fn classify_error_text(raw: &str) -> ErrorCode {
         || lower.contains("name or service not known")
         || lower.contains("connection reset")
         || lower.contains("getaddrinfo")
+        || lower.contains("ssl:")
+        || lower.contains("certificate verify failed")
+        || lower.contains("handshake failure")
     {
         return ErrorCode::NetworkError;
     }
@@ -153,4 +175,96 @@ pub fn classify_error_text(raw: &str) -> ErrorCode {
         return ErrorCode::MatchConfidenceLow;
     }
     ErrorCode::DownloadFailed
+}
+
+/// Extracts a concise, human-readable error reason from yt-dlp stderr/exception text,
+/// stripping extractor IDs and CLI instructions (e.g. `--cookies`, `yt-dlp -U`).
+pub fn extract_error_detail(raw: &str) -> Option<String> {
+    let error_line = raw
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| line.starts_with("ERROR:") || line.contains("ERROR:"))?;
+    let after_prefix = error_line
+        .split_once("ERROR:")
+        .map(|(_, rest)| rest.trim())
+        .unwrap_or(error_line);
+    // Strip `[youtube] abc123: ` prefix when present.
+    let without_tag = if after_prefix.starts_with('[') {
+        if let Some((_, rest)) = after_prefix.split_once("] ") {
+            if let Some((maybe_id, body)) = rest.split_once(": ") {
+                if maybe_id.len() <= 40 && !maybe_id.contains(' ') {
+                    body.trim()
+                } else {
+                    rest.trim()
+                }
+            } else {
+                rest.trim()
+            }
+        } else {
+            after_prefix
+        }
+    } else {
+        after_prefix
+    };
+    // Drop verbose CLI recovery sentences.
+    let cleaned = without_tag
+        .split(" See ")
+        .next()
+        .unwrap_or(without_tag)
+        .split(" Use --cookies")
+        .next()
+        .unwrap_or(without_tag)
+        .split(" Confirm you are on the latest version")
+        .next()
+        .unwrap_or(without_tag)
+        .trim();
+    if cleaned.is_empty() {
+        return None;
+    }
+    if cleaned.chars().count() > 160 {
+        let short: String = cleaned.chars().take(157).collect();
+        Some(format!("{}...", short.trim_end()))
+    } else {
+        Some(cleaned.to_string())
+    }
+}
+
+/// Classifies raw engine output and preserves a concise reason for generic/rejected failures.
+pub fn format_classified_error(raw: &str) -> (ErrorCode, String) {
+    let code = classify_error_text(raw);
+    if matches!(code, ErrorCode::DownloadFailed | ErrorCode::SourceRejected) {
+        if let Some(detail) = extract_error_detail(raw) {
+            return (code, detail);
+        }
+    }
+    (code, code.user_message().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classifies_common_ytdlp_errors_accurately() {
+        assert_eq!(
+            classify_error_text("ERROR: [twitter] 1845873823751618824: No video could be found in this tweet"),
+            ErrorCode::NoMediaFound
+        );
+        let (yt_code, yt_msg) = format_classified_error(
+            "ERROR: [youtube] abc123: Sign in to confirm you're not a bot. Use --cookies-from-browser",
+        );
+        assert_eq!(yt_code, ErrorCode::AuthRequired);
+        assert!(!yt_msg.to_lowercase().contains("instagram"));
+
+        let (ex_code, ex_msg) = format_classified_error(
+            "ERROR: [youtube] xyz999: Failed to extract any player response; please report this issue. See https://github.com/yt-dlp/yt-dlp/issues",
+        );
+        assert_eq!(ex_code, ErrorCode::SourceRejected);
+        assert!(ex_msg.contains("Failed to extract any player response"));
+        assert!(!ex_msg.contains("https://github.com/yt-dlp"));
+
+        assert_eq!(classify_error_text("ERROR: HTTP Error 503: Service Unavailable"), ErrorCode::SourceRejected);
+        assert_eq!(classify_error_text("SSL: CERTIFICATE_VERIFY_FAILED"), ErrorCode::NetworkError);
+    }
 }

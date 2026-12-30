@@ -1,7 +1,7 @@
 use jni::objects::{JByteArray, JClass, JString};
 use jni::sys::{jboolean, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
-use savewave_core::errors::classify_error_text;
+use savewave_core::errors::format_classified_error;
 use savewave_core::filename::sanitize_filename;
 use savewave_core::models::PlatformType;
 use savewave_core::sources::{
@@ -93,10 +93,10 @@ pub extern "system" fn Java_com_kuberbassi_savewave_bridge_SavewaveRustBridge_na
     raw_error: JString,
 ) -> jstring {
     let raw = read_jstring(&mut env, raw_error);
-    let code = classify_error_text(&raw);
+    let (code, message) = format_classified_error(&raw);
     let payload = json!({
         "code": code.as_str(),
-        "message": code.user_message(),
+        "message": message,
     });
     write_jstring(&env, &payload.to_string())
 }

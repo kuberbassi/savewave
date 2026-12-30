@@ -1,6 +1,6 @@
 use regex::Regex;
 use savewave_core::direct::{download_direct_to_dir, DirectDownloadConfig};
-use savewave_core::errors::{classify_error_text, ErrorCode, SavewaveError};
+use savewave_core::errors::{classify_error_text, format_classified_error, ErrorCode, SavewaveError};
 use savewave_core::filename::sanitize_filename;
 use savewave_core::models::{
     DownloadProgress, DownloadRequest, DownloadState, EngineStatus, MediaMode, MediaSource,
@@ -578,8 +578,7 @@ pub async fn resolve_media_with_sidecar(
         .arg("--socket-timeout")
         .arg("15")
         .arg("--retries")
-        .arg("2")
-        .arg("--force-ipv4");
+        .arg("2");
 
     if let Some(cookie_file) = crate::auth::cookie_path_for(source) {
         if cookie_file.exists() {
@@ -595,17 +594,23 @@ pub async fn resolve_media_with_sidecar(
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        let code = classify_error_text(&stderr);
+        let (code, message) = format_classified_error(&stderr);
         if matches!(
             code,
             ErrorCode::AuthRequired | ErrorCode::SourceForbidden | ErrorCode::SourceRejected
         ) {
             crate::auth::clear_site_cookies(source);
         }
-        return Err(SavewaveError::from_code(code));
+        return Err(SavewaveError::new(code, message));
     }
 
-    let info: Value = serde_json::from_slice(&output.stdout)
+    let stdout_text = String::from_utf8_lossy(&output.stdout);
+    let json_line = stdout_text
+        .lines()
+        .rev()
+        .find(|line| line.trim_start().starts_with('{'))
+        .ok_or_else(|| SavewaveError::from_code(ErrorCode::NoMediaFound))?;
+    let info: Value = serde_json::from_str(json_line)
         .map_err(|_| SavewaveError::from_code(ErrorCode::NoMediaFound))?;
 
     let title = info
@@ -805,7 +810,6 @@ pub async fn start_download_job(
         "3".into(),
         "--retry-sleep".into(),
         "1".into(),
-        "--force-ipv4".into(),
         "--no-overwrites".into(),
         "--paths".into(),
         downloads_dir.to_string_lossy().into_owned(),
@@ -952,7 +956,7 @@ pub async fn start_download_job(
                     job.progress.state = DownloadState::Completed;
                     job.progress.percent = Some(100.0);
                 } else {
-                    let code = classify_error_text(&stderr_buf);
+                    let (code, message) = format_classified_error(&stderr_buf);
                     if matches!(
                         code,
                         ErrorCode::AuthRequired
@@ -963,7 +967,7 @@ pub async fn start_download_job(
                     }
                     job.progress.state = DownloadState::Error;
                     job.progress.error_code = Some(code.as_str().to_string());
-                    job.progress.error_message = Some(code.user_message().to_string());
+                    job.progress.error_message = Some(message);
                 }
             }
         }

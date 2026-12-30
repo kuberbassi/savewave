@@ -89,4 +89,14 @@ class DirectCloudUtilsTest {
         assertTrue(isSupportedInstagramReelUrl("https://instagram.com/reels/Cx1234567"))
         assertFalse(isSupportedInstagramReelUrl("https://www.instagram.com/p/Cx1234567/"))
     }
+
+    @Test
+    fun extractsLastJsonObjectLineFromYtDlpStdout() {
+        val noisy = """
+            WARNING: some notice
+            {"title": "Me at the zoo", "ext": "webm"}
+        """.trimIndent()
+        assertEquals("{\"title\": \"Me at the zoo\", \"ext\": \"webm\"}", extractJsonPayload(noisy))
+        assertNull(extractJsonPayload("no json here"))
+    }
 }
