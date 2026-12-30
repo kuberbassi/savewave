@@ -8,5 +8,5 @@ pub mod sources;
 pub mod spotify;
 pub mod updater;
 
-pub const APP_VERSION: &str = "2.0.19";
+pub const APP_VERSION: &str = "2.0.20";
 pub const YTDLP_PINNED_VERSION: &str = "2026.12.06";
