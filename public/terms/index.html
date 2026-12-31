@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Terms of Service | Savewave</title>
+  <meta name="description" content="Savewave Terms of Service: GPL-3.0-only open-source license, responsible downloading, third-party services, and warranty disclaimer." />
+  <meta name="author" content="Kuber Bassi" />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#140d0c" />
+  <link rel="canonical" href="https://savewave.kuberbassi.com/terms/" />
+  <link rel="icon" type="image/png" sizes="64x64" href="../favicon-dark.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" />
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Space Grotesk", system-ui, -apple-system, sans-serif;
+      color: #f6edea;
+      background: radial-gradient(circle at 18% 0%, rgba(224, 61, 39, 0.28), transparent 46%), #120b0a;
+      line-height: 1.68;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: #ff8d7a; text-decoration: none; text-underline-offset: 3px; }
+    a:hover { text-decoration: underline; }
+    .wrap { width: min(100%, 820px); margin: 0 auto; padding: 24px 20px 64px; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 10px 18px; margin-bottom: 32px;
+      border-radius: 999px; border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(24, 15, 14, 0.8); backdrop-filter: blur(12px);
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; color: #fff; font-weight: 700; font-size: 16px; }
+    .brand:hover { text-decoration: none; }
+    .brand img { width: 26px; height: 26px; border-radius: 8px; }
+    .brand-dot { color: #e03d27; }
+    .nav-links { display: inline-flex; align-items: center; gap: 16px; font-size: 13.5px; color: rgba(255,255,255,0.75); }
+    .nav-links a[aria-current="page"] { color: #fff; font-weight: 600; }
+    .card {
+      padding: clamp(24px, 5vw, 48px);
+      border-radius: 26px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(24, 16, 15, 0.86);
+      box-shadow: 0 24px 70px rgba(0,0,0,0.4);
+    }
+    .eyebrow { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: #ff8d7a; }
+    h1 { margin: 0 0 10px; font-size: clamp(32px, 5vw, 46px); line-height: 1.05; letter-spacing: -0.03em; }
+    .sub { margin: 0 0 10px; color: rgba(246,237,234,0.74); font-size: 16px; }
+    .date { display: inline-block; margin-bottom: 24px; font-size: 12.5px; color: rgba(246,237,234,0.5); }
+    section { padding: 20px 0; border-top: 1px solid rgba(255,255,255,0.08); }
+    h2 { margin: 0 0 8px; font-size: 18px; letter-spacing: -0.01em; color: #fff; }
+    p, li { margin: 0 0 10px; font-size: 14.5px; color: rgba(246,237,234,0.78); }
+    p:last-child, ul:last-child { margin-bottom: 0; }
+    ul { margin: 6px 0 0; padding-left: 20px; }
+    li + li { margin-top: 6px; }
+    code { font-family: "JetBrains Mono", monospace; font-size: 12.5px; padding: 2px 6px; border-radius: 6px; background: rgba(255,255,255,0.08); color: #ffd4cc; }
+    footer {
+      margin-top: 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; font-size: 13px; color: rgba(246,237,234,0.55); padding: 0 6px;
+    }
+    footer a { color: rgba(246,237,234,0.82); }
+    .footer-links { display: inline-flex; gap: 16px; }
+    @media (max-width: 520px) {
+      .topbar { padding: 10px 14px; }
+      .nav-links { gap: 11px; font-size: 12.5px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <a class="brand" href="../"><img src="../savewave-dark.png" alt="" /><span>savewave<span class="brand-dot">.</span></span></a>
+      <nav class="nav-links" aria-label="Legal navigation">
+        <a href="../">Home</a>
+        <a href="../privacy/">Privacy</a>
+        <a href="../terms/" aria-current="page">Terms</a>
+      </nav>
+    </header>
+
+    <main class="card">
+      <p class="eyebrow">Terms of Service</p>
+      <h1>Terms of Service</h1>
+      <p class="sub">Straightforward terms for using Savewave on Windows and Android.</p>
+      <span class="date">Effective date: December 31, 2026</span>
+
+      <section>
+        <h2>1. Acceptance of terms</h2>
+        <p>By downloading, installing, or using <strong>Savewave</strong> or visiting <code>savewave.kuberbassi.com</code>, you agree to these Terms of Service. If you do not agree, do not use the software.</p>
+      </section>
+
+      <section>
+        <h2>2. Open-source license</h2>
+        <p>Savewave is free, open-source software licensed under the <a href="https://github.com/kuberbassi/savewave/blob/main/LICENSE" target="_blank" rel="noreferrer">GNU General Public License v3.0 (GPL-3.0-only)</a>. Bundled third-party tools such as <code>yt-dlp</code>, <code>ffmpeg</code>, and <code>aria2c</code> remain subject to their own respective licenses.</p>
+      </section>
+
+      <section>
+        <h2>3. Responsible &amp; lawful use</h2>
+        <p>You are solely responsible for ensuring you have the right or permission to download, store, or convert any media, file, or torrent link you supply to Savewave. Savewave does not host media, bypass DRM or paywalls, or grant licenses to third-party copyrighted content. Always respect applicable copyright laws and the terms of the source platform.</p>
+      </section>
+
+      <section>
+        <h2>4. Third-party platforms &amp; availability</h2>
+        <p>Platforms such as YouTube, Spotify, Instagram, SoundCloud, Reddit, X/Twitter, Facebook, Threads, Google Drive, and Dropbox may change their APIs, rate limits, or availability at any time. Savewave&apos;s Spotify matching resolves public tracks against available YouTube recordings and may ask you to choose between candidate matches when metadata is ambiguous.</p>
+      </section>
+
+      <section>
+        <h2>5. Disclaimer of warranties &amp; liability</h2>
+        <p>Savewave is provided <strong>&ldquo;AS IS&rdquo;</strong> and <strong>&ldquo;AS AVAILABLE&rdquo;</strong> without warranties of any kind. To the fullest extent permitted by law, Kuber Bassi shall not be liable for any indirect, incidental, or consequential damages, third-party account actions, or downloaded file safety. Only download files and torrents from sources you trust.</p>
+      </section>
+
+      <section>
+        <h2>6. Changes &amp; contact</h2>
+        <p>These terms may be updated as Savewave evolves. For questions, email <a href="mailto:me@kuberbassi.com">me@kuberbassi.com</a> or visit <a href="https://kuberbassi.com" target="_blank" rel="noreferrer">kuberbassi.com</a>.</p>
+      </section>
+    </main>
+
+    <footer>
+      <span>&copy; 2026 <a href="https://kuberbassi.com" target="_blank" rel="noreferrer">Kuber Bassi</a></span>
+      <div class="footer-links">
+        <a href="../privacy/">Privacy</a>
+        <a href="../terms/">Terms</a>
+        <a href="https://github.com/kuberbassi/savewave" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="mailto:me@kuberbassi.com">Email</a>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

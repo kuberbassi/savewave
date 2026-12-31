@@ -297,6 +297,20 @@ const LandingPage = () => {
   }, "Kuber Bassi")), /*#__PURE__*/React.createElement("div", {
     className: "sw-footer-links"
   }, /*#__PURE__*/React.createElement("a", {
+    href: "/privacy/",
+    style: {
+      fontSize: '13px',
+      width: 'auto',
+      padding: '0 8px'
+    }
+  }, "Privacy"), /*#__PURE__*/React.createElement("a", {
+    href: "/terms/",
+    style: {
+      fontSize: '13px',
+      width: 'auto',
+      padding: '0 8px'
+    }
+  }, "Terms"), /*#__PURE__*/React.createElement("a", {
     href: "https://github.com/kuberbassi/savewave",
     "aria-label": "Savewave on GitHub"
   }, /*#__PURE__*/React.createElement(Icon, {

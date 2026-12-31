@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Privacy Policy | Savewave</title>
+  <meta name="description" content="Savewave Privacy Policy: local media processing, Spotify matching, optional Instagram WebView cookies, public cloud downloads, and signed updates." />
+  <meta name="author" content="Kuber Bassi" />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#140d0c" />
+  <link rel="canonical" href="https://savewave.kuberbassi.com/privacy/" />
+  <link rel="icon" type="image/png" sizes="64x64" href="../favicon-dark.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" />
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Space Grotesk", system-ui, -apple-system, sans-serif;
+      color: #f6edea;
+      background: radial-gradient(circle at 18% 0%, rgba(224, 61, 39, 0.28), transparent 46%), #120b0a;
+      line-height: 1.68;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: #ff8d7a; text-decoration: none; text-underline-offset: 3px; }
+    a:hover { text-decoration: underline; }
+    .wrap { width: min(100%, 820px); margin: 0 auto; padding: 24px 20px 64px; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 10px 18px; margin-bottom: 32px;
+      border-radius: 999px; border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(24, 15, 14, 0.8); backdrop-filter: blur(12px);
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; color: #fff; font-weight: 700; font-size: 16px; }
+    .brand:hover { text-decoration: none; }
+    .brand img { width: 26px; height: 26px; border-radius: 8px; }
+    .brand-dot { color: #e03d27; }
+    .nav-links { display: inline-flex; align-items: center; gap: 16px; font-size: 13.5px; color: rgba(255,255,255,0.75); }
+    .nav-links a[aria-current="page"] { color: #fff; font-weight: 600; }
+    .card {
+      padding: clamp(24px, 5vw, 48px);
+      border-radius: 26px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(24, 16, 15, 0.86);
+      box-shadow: 0 24px 70px rgba(0,0,0,0.4);
+    }
+    .eyebrow { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: #ff8d7a; }
+    h1 { margin: 0 0 10px; font-size: clamp(32px, 5vw, 46px); line-height: 1.05; letter-spacing: -0.03em; }
+    .sub { margin: 0 0 10px; color: rgba(246,237,234,0.74); font-size: 16px; }
+    .date { display: inline-block; margin-bottom: 24px; font-size: 12.5px; color: rgba(246,237,234,0.5); }
+    section { padding: 20px 0; border-top: 1px solid rgba(255,255,255,0.08); }
+    h2 { margin: 0 0 8px; font-size: 18px; letter-spacing: -0.01em; color: #fff; }
+    p, li { margin: 0 0 10px; font-size: 14.5px; color: rgba(246,237,234,0.78); }
+    p:last-child, ul:last-child { margin-bottom: 0; }
+    ul { margin: 6px 0 0; padding-left: 20px; }
+    li + li { margin-top: 6px; }
+    code { font-family: "JetBrains Mono", monospace; font-size: 12.5px; padding: 2px 6px; border-radius: 6px; background: rgba(255,255,255,0.08); color: #ffd4cc; }
+    footer {
+      margin-top: 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; font-size: 13px; color: rgba(246,237,234,0.55); padding: 0 6px;
+    }
+    footer a { color: rgba(246,237,234,0.82); }
+    .footer-links { display: inline-flex; gap: 16px; }
+    @media (max-width: 520px) {
+      .topbar { padding: 10px 14px; }
+      .nav-links { gap: 11px; font-size: 12.5px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <a class="brand" href="../"><img src="../savewave-dark.png" alt="" /><span>savewave<span class="brand-dot">.</span></span></a>
+      <nav class="nav-links" aria-label="Legal navigation">
+        <a href="../">Home</a>
+        <a href="../privacy/" aria-current="page">Privacy</a>
+        <a href="../terms/">Terms</a>
+      </nav>
+    </header>
+
+    <main class="card">
+      <p class="eyebrow">Privacy Policy</p>
+      <h1>Privacy Policy</h1>
+      <p class="sub">Savewave runs locally on your device. No Savewave accounts, no cloud relay, no ads, and no telemetry.</p>
+      <span class="date">Effective date: December 31, 2026</span>
+
+      <section>
+        <h2>1. Local-first architecture</h2>
+        <p>Savewave is an open-source media and file downloader for Windows and Android created by <strong>Kuber Bassi</strong> (<a href="https://kuberbassi.com" target="_blank" rel="noreferrer">kuberbassi.com</a>). Link detection, Spotify matching, media extraction (<code>yt-dlp</code>), segmented direct downloads, and Windows <code>aria2c</code> torrent downloads execute directly on your device. Savewave operates no backend servers that receive your links or downloaded files.</p>
+      </section>
+
+      <section>
+        <h2>2. Direct third-party network requests</h2>
+        <p>When you paste a link or scan a webpage, your device connects directly to the target host (for example YouTube, SoundCloud, Reddit, X/Twitter, Facebook, Threads, Instagram, public Google Drive/Docs/Sheets/Slides, Dropbox, GitHub raw, or direct file servers). Those services receive standard network request metadata (such as your IP address) under their own privacy policies.</p>
+      </section>
+
+      <section>
+        <h2>3. Spotify track matching</h2>
+        <p>Savewave does not access your private Spotify account or playlists via OAuth. When you paste a public Spotify track link, Savewave fetches public track metadata (title, artist, duration, artwork) from Spotify and searches YouTube Music, Songlink/Odesli (when available), and a local <code>yt-dlp ytsearch5:</code> fallback to match an available recording. Ambiguous matches present a Choice Modal instead of auto-downloading.</p>
+      </section>
+
+      <section>
+        <h2>4. Optional Instagram sign-in</h2>
+        <p>Instagram Reels sometimes require login. When you choose to sign in through Savewave&apos;s in-app WebView, session cookies are saved strictly on your own device in a local Netscape cookie file and passed only to <code>yt-dlp</code> for your requested Instagram downloads. Cookies are never sent to Savewave and are automatically cleared if Instagram requires re-authentication or when you disconnect.</p>
+      </section>
+
+      <section>
+        <h2>5. Public cloud links &amp; webpage scanning</h2>
+        <p>Savewave supports publicly accessible Google Drive, Google Docs/Sheets/Slides, Dropbox, and GitHub raw links without requesting Google OAuth permissions. When you use webpage link scanning, Savewave fetches that public HTML page directly from your device and extracts downloadable links locally.</p>
+      </section>
+
+      <section>
+        <h2>6. On-device storage &amp; signed updates</h2>
+        <ul>
+          <li><strong>Download history:</strong> Stored strictly on your device in a bounded local history list, which you can clear anytime.</li>
+          <li><strong>Updates:</strong> Desktop and Android periodically check GitHub Releases (<code>api.github.com/repos/kuberbassi/savewave/releases/latest</code>) for newer versions and verify downloaded updates with SHA-256 checksums and Ed25519 signatures. No download history or personal identifiers are included.</li>
+          <li><strong>Torrents (Windows only):</strong> Built-in <code>aria2c</code> torrent support runs peer-to-peer on Windows directly from your network interface; mobile builds do not include torrenting.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>7. Website &amp; contact</h2>
+        <p><code>savewave.kuberbassi.com</code> is a static download page with no tracking cookies or analytics SDKs. It queries GitHub&apos;s public Releases API from your browser to keep download buttons up to date. Questions can be sent to <a href="mailto:me@kuberbassi.com">me@kuberbassi.com</a>.</p>
+      </section>
+    </main>
+
+    <footer>
+      <span>&copy; 2026 <a href="https://kuberbassi.com" target="_blank" rel="noreferrer">Kuber Bassi</a></span>
+      <div class="footer-links">
+        <a href="../privacy/">Privacy</a>
+        <a href="../terms/">Terms</a>
+        <a href="https://github.com/kuberbassi/savewave" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="mailto:me@kuberbassi.com">Email</a>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
