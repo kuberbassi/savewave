@@ -13,7 +13,7 @@
     { name: 'STREAM', label: 'Streams & Torrents', capability: 'M3U8 · MAGNET', title: 'HLS/DASH streams on both; built-in aria2c magnet & .torrent downloads on Windows' }
   ];
   window.SavewaveConfig = Object.freeze({
-    version: '2.0.22',
+    version: '2.0.23',
     websiteUrl: 'https://savewave.kuberbassi.com/',
     repositoryUrl: 'https://github.com/kuberbassi/savewave',
     releasesUrl: 'https://github.com/kuberbassi/savewave/releases',
