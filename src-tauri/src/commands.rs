@@ -67,8 +67,19 @@ pub fn save_settings(
         .lock()
         .map_err(|_| "Settings lock unavailable".to_string())?;
 
-    let to_save = next;
+    let to_save = next.sanitized();
+    if let Some(ref custom) = to_save.download_dir {
+        let p = PathBuf::from(custom);
+        if !p.is_absolute() {
+            return Err("Download folder must be an absolute path.".to_string());
+        }
+        std::fs::create_dir_all(&p)
+            .map_err(|e| format!("Cannot use that download folder: {e}"))?;
+    }
     settings::save_settings(&state.app_data_dir, &to_save)?;
+    state
+        .queue
+        .set_runtime_prefs(to_save.effective_download_dir(), to_save.concurrent_fragments);
     *current = to_save.clone();
     drop(current);
 
@@ -140,7 +151,12 @@ pub async fn download_media(
     state: State<'_, AppState>,
     request: DownloadRequest,
 ) -> Result<DownloadProgress, String> {
-    start_download_job(state.jobs.clone(), request)
+    let (downloads_dir, concurrent_fragments) = state
+        .settings
+        .lock()
+        .map(|s| (s.effective_download_dir(), s.concurrent_fragments))
+        .unwrap_or_else(|_| (dirs::download_dir().unwrap_or_else(std::env::temp_dir), 4));
+    start_download_job(state.jobs.clone(), request, downloads_dir, concurrent_fragments)
         .await
         .map_err(|e| format!("{}:{}", e.code().as_str(), e.message()))
 }
@@ -188,8 +204,13 @@ pub fn open_external(app: AppHandle, url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn open_downloads_folder(app: AppHandle) -> Result<(), String> {
-    let dir = dirs::download_dir().ok_or_else(|| "Downloads folder unavailable".to_string())?;
+pub fn open_downloads_folder(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let dir = state
+        .settings
+        .lock()
+        .map(|s| s.effective_download_dir())
+        .unwrap_or_else(|_| dirs::download_dir().unwrap_or_else(std::env::temp_dir));
+    let _ = std::fs::create_dir_all(&dir);
     app.opener()
         .open_path(dir.to_string_lossy().as_ref(), None::<&str>)
         .map_err(|e| e.to_string())

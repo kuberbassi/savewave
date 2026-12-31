@@ -188,7 +188,7 @@ pub fn run() {
             let http = reqwest::Client::builder()
                 .build()
                 .unwrap_or_else(|_| reqwest::Client::new());
-            let downloads_dir = dirs::download_dir().unwrap_or_else(std::env::temp_dir);
+            let downloads_dir = loaded_settings.effective_download_dir();
             let aria2 = Arc::new(Aria2Manager::new(
                 data_dir.clone(),
                 downloads_dir.clone(),
@@ -197,6 +197,7 @@ pub fn run() {
             let queue = Arc::new(QueueManager::new(
                 data_dir.clone(),
                 downloads_dir,
+                loaded_settings.concurrent_fragments,
                 Arc::clone(&aria2),
             ));
 

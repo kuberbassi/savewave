@@ -397,15 +397,6 @@ pub(crate) fn new_command(program: &Path) -> Command {
     cmd
 }
 
-pub fn instagram_cookie_path() -> PathBuf {
-    crate::auth::cookie_path_for(MediaSource::Instagram).unwrap_or_else(|| {
-        dirs::data_local_dir()
-            .unwrap_or_else(std::env::temp_dir)
-            .join("Savewave")
-            .join("instagram-session.txt")
-    })
-}
-
 static VERSION_CACHE: Mutex<Option<CachedVersions>> = Mutex::const_new(None);
 
 #[derive(Clone)]
@@ -741,6 +732,8 @@ pub async fn resolve_media_with_sidecar(
 pub async fn start_download_job(
     store: JobStore,
     request: DownloadRequest,
+    downloads_dir: PathBuf,
+    concurrent_fragments: u8,
 ) -> Result<DownloadProgress, SavewaveError> {
     let source = request.source.unwrap_or_else(|| detect_source(&request.url));
     if is_unavailable_source(source, Some(&request.url)) {
@@ -754,7 +747,7 @@ pub async fn start_download_job(
         .await
         .map_err(|_| SavewaveError::from_code(ErrorCode::DownloadFailed))?;
 
-    let downloads_dir = dirs::download_dir().unwrap_or_else(std::env::temp_dir);
+    let _ = tokio::fs::create_dir_all(&downloads_dir).await;
     check_free_disk_space(&downloads_dir, 64 * 1024 * 1024)?;
 
     // Direct static media links (.mp4, .mp3, .png, .jpg, .webp, etc.) download natively via
@@ -899,7 +892,7 @@ pub async fn start_download_job(
     ]);
     if is_stream_manifest_url(&request.url) {
         args.push("--concurrent-fragments".into());
-        args.push("4".into());
+        args.push(concurrent_fragments.clamp(1, 16).to_string());
     }
     args.extend(automatic_format_arguments(request.mode, Some(source)));
     args.push(canonical_media_url(&request.url));

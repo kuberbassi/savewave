@@ -48,7 +48,8 @@ enum ActiveControl {
 
 pub struct QueueManager {
     app_data_dir: PathBuf,
-    downloads_dir: PathBuf,
+    downloads_dir: Arc<std::sync::Mutex<PathBuf>>,
+    concurrent_fragments: Arc<std::sync::atomic::AtomicU8>,
     data: Arc<Mutex<QueueStoreData>>,
     controls: Arc<Mutex<HashMap<String, ActiveControl>>>,
     aria2: Arc<Aria2Manager>,
@@ -56,16 +57,39 @@ pub struct QueueManager {
 }
 
 impl QueueManager {
-    pub fn new(app_data_dir: PathBuf, downloads_dir: PathBuf, aria2: Arc<Aria2Manager>) -> Self {
+    pub fn new(
+        app_data_dir: PathBuf,
+        downloads_dir: PathBuf,
+        concurrent_fragments: u8,
+        aria2: Arc<Aria2Manager>,
+    ) -> Self {
         let loaded = load_queue(&app_data_dir, now_ms());
         Self {
             app_data_dir,
-            downloads_dir,
+            downloads_dir: Arc::new(std::sync::Mutex::new(downloads_dir)),
+            concurrent_fragments: Arc::new(std::sync::atomic::AtomicU8::new(
+                concurrent_fragments.clamp(1, 16),
+            )),
             data: Arc::new(Mutex::new(loaded)),
             controls: Arc::new(Mutex::new(HashMap::new())),
             aria2,
             aria2_idle_gen: Arc::new(AtomicU64::new(0)),
         }
+    }
+
+    pub fn set_runtime_prefs(&self, downloads_dir: PathBuf, concurrent_fragments: u8) {
+        if let Ok(mut guard) = self.downloads_dir.lock() {
+            *guard = downloads_dir;
+        }
+        self.concurrent_fragments
+            .store(concurrent_fragments.clamp(1, 16), Ordering::SeqCst);
+    }
+
+    fn current_downloads_dir(&self) -> PathBuf {
+        self.downloads_dir
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| dirs::download_dir().unwrap_or_else(std::env::temp_dir))
     }
 
     pub async fn has_aria2_work(&self) -> bool {
@@ -361,7 +385,9 @@ impl QueueManager {
     }
 
     async fn run_direct_item(self: Arc<Self>, app: AppHandle, item: QueueItem) {
-        if let Err(err) = check_free_disk_space(&self.downloads_dir, 64 * 1024 * 1024) {
+        let downloads_dir = self.current_downloads_dir();
+        let _ = tokio::fs::create_dir_all(&downloads_dir).await;
+        if let Err(err) = check_free_disk_space(&downloads_dir, 64 * 1024 * 1024) {
             self.finish_error(&app, &item.id, err.message().to_string()).await;
             return;
         }
@@ -373,7 +399,7 @@ impl QueueManager {
             },
         );
 
-        let mut cfg = DirectDownloadConfig::new(item.url.clone(), self.downloads_dir.clone());
+        let mut cfg = DirectDownloadConfig::new(item.url.clone(), downloads_dir);
         cfg.pause_on_cancel = true;
         let data_ref = Arc::clone(&self.data);
         let app_ref = app.clone();
@@ -434,7 +460,9 @@ impl QueueManager {
     }
 
     async fn run_ytdlp_item(self: Arc<Self>, app: AppHandle, item: QueueItem) {
-        if let Err(err) = check_free_disk_space(&self.downloads_dir, 64 * 1024 * 1024) {
+        let downloads_dir = self.current_downloads_dir();
+        let _ = tokio::fs::create_dir_all(&downloads_dir).await;
+        if let Err(err) = check_free_disk_space(&downloads_dir, 64 * 1024 * 1024) {
             self.finish_error(&app, &item.id, err.message().to_string()).await;
             return;
         }
@@ -521,7 +549,7 @@ impl QueueManager {
             "--force-ipv4".into(),
             "--no-overwrites".into(),
             "--paths".into(),
-            self.downloads_dir.to_string_lossy().into_owned(),
+            downloads_dir.to_string_lossy().into_owned(),
             "--paths".into(),
             format!("temp:{}", temp_dir.to_string_lossy()),
             "--ffmpeg-location".into(),
@@ -535,7 +563,7 @@ impl QueueManager {
         ]);
         if is_stream_manifest_url(&target_url) {
             args.push("--concurrent-fragments".into());
-            args.push("4".into());
+            args.push(self.concurrent_fragments.load(Ordering::SeqCst).clamp(1, 16).to_string());
         }
         args.extend(automatic_format_arguments(effective_mode, Some(effective_source)));
         args.push(target_url);
@@ -672,11 +700,13 @@ impl QueueManager {
     }
 
     async fn run_aria2_item(self: Arc<Self>, app: AppHandle, item: QueueItem) {
+        let downloads_dir = self.current_downloads_dir();
+        let _ = tokio::fs::create_dir_all(&downloads_dir).await;
         self.aria2_idle_gen.fetch_add(1, Ordering::SeqCst);
         let gid = match item.aria2_gid.clone() {
             Some(existing) => match self.aria2.unpause(&existing).await {
                 Ok(()) => existing,
-                Err(_) => match self.aria2.add_uri(&item.url, Some(&self.downloads_dir)).await {
+                Err(_) => match self.aria2.add_uri(&item.url, Some(&downloads_dir)).await {
                     Ok(new_gid) => new_gid,
                     Err(err) => {
                         self.finish_error(&app, &item.id, err).await;
@@ -685,7 +715,7 @@ impl QueueManager {
                     }
                 },
             },
-            None => match self.aria2.add_uri(&item.url, Some(&self.downloads_dir)).await {
+            None => match self.aria2.add_uri(&item.url, Some(&downloads_dir)).await {
                 Ok(new_gid) => new_gid,
                 Err(err) => {
                     self.finish_error(&app, &item.id, err).await;

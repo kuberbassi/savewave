@@ -164,7 +164,7 @@ private val PRIVACY_CARDS = listOf(
     PrivacyCardInfo("device", "On your device", "Processing and history stay local."),
     PrivacyCardInfo("noAccount", "No account", "No sign-up and no cloud uploads."),
     PrivacyCardInfo("wifi", "Direct connections", "Requests go straight to source sites."),
-    PrivacyCardInfo("shield", "Verified updates", "Ed25519-signed checksums on every release."),
+    PrivacyCardInfo("shield", "Verified updates", "Signed releases install safely in place."),
 )
 
 internal data class ClassifiedLink(
@@ -297,6 +297,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
     var lastUpdateCheckAtMs by remember { mutableStateOf(0L) }
     var autoUpdatingEngine by remember { mutableStateOf(false) }
     var autoUpdateEnabled by remember { mutableStateOf(AppUpdater.isAutoUpdateEnabled(context)) }
+    var updateStatusText by remember { mutableStateOf("") }
     var installingAppUpdate by remember { mutableStateOf(false) }
     var appUpdateProgress by remember { mutableIntStateOf(0) }
     var pendingRetryAfterAuth by remember { mutableStateOf(false) }
@@ -842,6 +843,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
                             installingAppUpdate = installingAppUpdate,
                             appUpdateProgress = appUpdateProgress,
                             autoUpdateEnabled = autoUpdateEnabled,
+                            updateStatusText = updateStatusText,
                             onToggleAutoUpdate = { enabled ->
                                 autoUpdateEnabled = enabled
                                 AppUpdater.setAutoUpdateEnabled(context, enabled)
@@ -855,6 +857,7 @@ fun SavewaveApp(sharedUrl: String? = null) {
                                     if (now - lastUpdateCheckAtMs < 2_500L) return@launch
                                     lastUpdateCheckAtMs = now
                                     updatingEngine = true
+                                    updateStatusText = ""
                                     try {
                                         val appResult = AppUpdater.checkForUpdate(context)
                                         val engineResult = if (engineState.ready) {
@@ -869,25 +872,21 @@ fun SavewaveApp(sharedUrl: String? = null) {
                                             performAppUpdateInstall(release)
                                             return@launch
                                         }
-                                        val details = buildList {
-                                            add(
-                                                when {
-                                                    release == null -> "Could not check for a Savewave update."
-                                                    release.updateAvailable -> "Savewave ${release.latestVersion} is available."
-                                                    else -> "Savewave is up to date."
+                                        if (release != null && release.updateAvailable && release.downloadUrl != null) {
+                                            notice = NoticeModal(
+                                                title = "Savewave ${release.latestVersion}",
+                                                message = release.notes.ifBlank { "A new version of Savewave is available." },
+                                                primaryLabel = "INSTALL UPDATE",
+                                                onPrimary = {
+                                                    notice = null
+                                                    scope.launch { performAppUpdateInstall(release) }
                                                 },
                                             )
-                                            add(if (engineResult.isSuccess) "yt-dlp is up to date." else "Could not update yt-dlp. Check your connection and try again.")
-                                        }.joinToString("\n")
-                                        notice = NoticeModal(
-                                            title = "Updates",
-                                            message = details,
-                                            primaryLabel = if (release?.updateAvailable == true && release.downloadUrl != null) "INSTALL UPDATE" else null,
-                                            onPrimary = if (release?.updateAvailable == true && release.downloadUrl != null) ({
-                                                notice = null
-                                                scope.launch { performAppUpdateInstall(release) }
-                                            }) else null,
-                                        )
+                                        } else if (release != null) {
+                                            updateStatusText = "Up to date"
+                                        } else {
+                                            updateStatusText = "Could not check right now"
+                                        }
                                     } finally {
                                         updatingEngine = false
                                     }
@@ -1825,6 +1824,7 @@ private fun PrivacyPage(
     installingAppUpdate: Boolean,
     appUpdateProgress: Int,
     autoUpdateEnabled: Boolean,
+    updateStatusText: String,
     onToggleAutoUpdate: (Boolean) -> Unit,
     canUpdate: Boolean,
     onOpenExternal: (String) -> Unit,
@@ -1920,13 +1920,17 @@ private fun PrivacyPage(
                             )
                         }
                         Text(
-                            text = "Savewave v$APP_VERSION · yt-dlp ${engineState.version}",
-                            color = Color(0xFFC2B3A8),
+                            text = if (updateStatusText.isNotBlank()) {
+                                "Savewave v$APP_VERSION · $updateStatusText"
+                            } else {
+                                "Savewave v$APP_VERSION · Engine ${engineState.version}"
+                            },
+                            color = if (updateStatusText == "Up to date") Color(0xFF8EE3B1) else Color(0xFFC2B3A8),
                             fontFamily = SpaceGrotesk,
                             fontSize = 13.sp,
                         )
                         Text(
-                            text = "yt-dlp updates automatically in the background",
+                            text = "Checks quietly in the background — only notifies when an update is ready",
                             color = Color(0xFF8F8279),
                             fontFamily = SpaceGrotesk,
                             fontSize = 12.sp,

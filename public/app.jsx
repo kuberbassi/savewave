@@ -32,7 +32,6 @@ const PH_PATHS = {
   noAccount: 'M168,56a8,8,0,0,1,8-8h48a8,8,0,0,1,0,16H176A8,8,0,0,1,168,56Zm58.08,37.33a103.93,103.93,0,1,1-80.76-67.89,8,8,0,0,1-2.64,15.78A88.07,88.07,0,0,0,40,128a87.62,87.62,0,0,0,22.24,58.41A79.66,79.66,0,0,1,98.3,157.66a48,48,0,1,1,59.4,0,79.66,79.66,0,0,1,36.06,28.75A88,88,0,0,0,211,98.67a8,8,0,0,1,15.09-5.34ZM128,152a32,32,0,1,0-32-32A32,32,0,0,0,128,152Zm0,64a87.57,87.57,0,0,0,53.92-18.5,64,64,0,0,0-107.84,0A87.57,87.57,0,0,0,128,216Z',
   globe: 'M128,24h0A104,104,0,1,0,232,128,104.12,104.12,0,0,0,128,24Zm88,104a87.61,87.61,0,0,1-3.33,24H174.16a157.44,157.44,0,0,0,0-48h38.51A87.61,87.61,0,0,1,216,128ZM102,168H154a115.11,115.11,0,0,1-26,45A115.27,115.27,0,0,1,102,168Zm-3.9-16a140.84,140.84,0,0,1,0-48h59.88a140.84,140.84,0,0,1,0,48ZM40,128a87.61,87.61,0,0,1,3.33-24H81.84a157.44,157.44,0,0,0,0,48H43.33A87.61,87.61,0,0,1,40,128ZM154,88H102a115.11,115.11,0,0,1,26-45A115.27,115.27,0,0,1,154,88Zm52.33,0H170.71a135.28,135.28,0,0,0-22.3-45.6A88.29,88.29,0,0,1,206.37,88ZM107.59,42.4A135.28,135.28,0,0,0,85.29,88H49.63A88.29,88.29,0,0,1,107.59,42.4ZM49.63,168H85.29a135.28,135.28,0,0,0,22.3,45.6A88.29,88.29,0,0,1,49.63,168Zm98.78,45.6a135.28,135.28,0,0,0,22.3-45.6h35.66A88.29,88.29,0,0,1,148.41,213.6Z',
   refresh: 'M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z',
-  sparkle: 'M197.58,129.06,146,110l-19-51.62a15.92,15.92,0,0,0-29.88,0L78,110l-51.62,19a15.92,15.92,0,0,0,0,29.88L78,178l19,51.62a15.92,15.92,0,0,0,29.88,0L146,178l51.62-19a15.92,15.92,0,0,0,0-29.88ZM137,164.22a8,8,0,0,0-4.74,4.74L112,223.85,91.78,169A8,8,0,0,0,87,164.22L32.15,144,87,123.78A8,8,0,0,0,91.78,119L112,64.15,132.22,119a8,8,0,0,0,4.74,4.74L191.85,144ZM144,40a8,8,0,0,1,8-8h16V16a8,8,0,0,1,16,0V32h16a8,8,0,0,1,0,16H184V64a8,8,0,0,1-16,0V48H152A8,8,0,0,1,144,40ZM248,88a8,8,0,0,1-8,8h-8v8a8,8,0,0,1-16,0V96h-8a8,8,0,0,1,0-16h8V72a8,8,0,0,1,16,0v8h8A8,8,0,0,1,248,88Z',
   wifi: 'M140,204a12,12,0,1,1-12-12A12,12,0,0,1,140,204ZM237.08,87A172,172,0,0,0,18.92,87,8,8,0,0,0,29.08,99.37a156,156,0,0,1,197.84,0A8,8,0,0,0,237.08,87ZM205,122.77a124,124,0,0,0-153.94,0A8,8,0,0,0,61,135.31a108,108,0,0,1,134.06,0,8,8,0,0,0,11.24-1.3A8,8,0,0,0,205,122.77Zm-32.26,35.76a76.05,76.05,0,0,0-89.42,0,8,8,0,0,0,9.42,12.94,60,60,0,0,1,70.58,0,8,8,0,1,0,9.42-12.94Z',
   copyright: 'M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216ZM96,128a32,32,0,0,0,57.6,19.2,8,8,0,0,1,12.8,9.61,48,48,0,1,1,0-57.62,8,8,0,0,1-12.8,9.61A32,32,0,0,0,96,128Z',
   github: 'M208.31,75.68A59.78,59.78,0,0,0,202.93,28,8,8,0,0,0,196,24a59.75,59.75,0,0,0-48,24H124A59.75,59.75,0,0,0,76,24a8,8,0,0,0-6.93,4,59.78,59.78,0,0,0-5.38,47.68A58.14,58.14,0,0,0,56,104v8a56.06,56.06,0,0,0,48.44,55.47A39.8,39.8,0,0,0,96,192v8H72a24,24,0,0,1-24-24A40,40,0,0,0,8,136a8,8,0,0,0,0,16,24,24,0,0,1,24,24,40,40,0,0,0,40,40H96v16a8,8,0,0,0,16,0V192a24,24,0,0,1,48,0v40a8,8,0,0,0,16,0V192a39.8,39.8,0,0,0-8.44-24.53A56.06,56.06,0,0,0,216,112v-8A58.14,58.14,0,0,0,208.31,75.68ZM200,112a40,40,0,0,1-40,40H112a40,40,0,0,1-40-40v-8a41.74,41.74,0,0,1,6.9-22.48A8,8,0,0,0,80,73.83a43.81,43.81,0,0,1,.79-33.58,43.88,43.88,0,0,1,32.32,20.06A8,8,0,0,0,119.82,64h32.35a8,8,0,0,0,6.74-3.69,43.87,43.87,0,0,1,32.32-20.06A43.81,43.81,0,0,1,192,73.83a8.09,8.09,0,0,0,1,7.65A41.72,41.72,0,0,1,200,104Z',
@@ -305,7 +304,17 @@ const SavewaveApp = () => {
   const updateCheckInFlightRef = useRef(false);
   const lastUpdateCheckAtRef = useRef(0);
   const [updatingYtDlp, setUpdatingYtDlp] = useState(false);
-  const [desktopSettings, setDesktopSettings] = useState({ autoUpdate: true });
+  const [desktopSettings, setDesktopSettings] = useState({
+    autoUpdate: true,
+    downloadDir: null,
+    defaultMode: 'video',
+    concurrentFragments: 4,
+    maxHistoryItems: 100,
+    onboardingCompleted: true
+  });
+  const [downloadDirInput, setDownloadDirInput] = useState('');
+  const [updateStatusText, setUpdateStatusText] = useState('');
+  const [aria2Copied, setAria2Copied] = useState(false);
   const [updateInfo, setUpdateInfo] = useState(null);
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [updateProgress, setUpdateProgress] = useState(null);
@@ -402,7 +411,13 @@ const SavewaveApp = () => {
 
     if (desktopRuntime && engine.getAppVersion) {
       engine.getAppVersion().then((v) => { if (v) setAppVersion(v); }).catch(() => {});
-      engine.getSettings?.().then((s) => { if (s) setDesktopSettings(s); }).catch(() => {});
+      engine.getSettings?.().then((s) => {
+        if (s) {
+          setDesktopSettings(s);
+          setDownloadDirInput(s.downloadDir || '');
+          if (s.defaultMode === 'audio' || s.defaultMode === 'video') setMode(s.defaultMode);
+        }
+      }).catch(() => {});
       engine.getCachedUpdate?.().then((cached) => { if (cached) setUpdateInfo(cached); }).catch(() => {});
       engine.queueList?.().then((q) => { if (q) setQueueData(q); }).catch(() => {});
 
@@ -558,15 +573,19 @@ const SavewaveApp = () => {
     }
   };
 
+  const effectiveHistoryLimit = isDesktop
+    ? Math.max(20, Math.min(500, Number(desktopSettings.maxHistoryItems) || 100))
+    : HISTORY_STORAGE_LIMIT;
+
   useEffect(() => {
     window.SavewaveCore.listHistory().then((stored) => {
-      if (Array.isArray(stored)) setClientHistory(stored.slice(0, HISTORY_STORAGE_LIMIT));
+      if (Array.isArray(stored)) setClientHistory(stored.slice(0, effectiveHistoryLimit));
     }).catch(() => {});
-  }, []);
+  }, [effectiveHistoryLimit]);
 
   const saveToLocalHistory = (item) => {
     try {
-      setClientHistory((current) => [item, ...current].slice(0, HISTORY_STORAGE_LIMIT));
+      setClientHistory((current) => [item, ...current].slice(0, effectiveHistoryLimit));
       window.SavewaveCore.addHistory({
         id: item.id,
         title: item.title,
@@ -971,11 +990,40 @@ const SavewaveApp = () => {
                   )}
                   {isMultiLink && (
                     <span className="sw-detected-pill is-multi">
-                      <PhIcon name="sparkle" className="w-3.5 h-3.5" />
+                      <PhIcon name="stack" className="w-3.5 h-3.5" />
                       <span>{inputLines.length} links · Auto</span>
                     </span>
                   )}
                 </div>
+
+                {/* First-run welcome (only on fresh desktop installs with empty history) */}
+                {isDesktop && !desktopSettings.onboardingCompleted && clientHistory.length === 0 && (
+                  <div className="sw-inline-note mb-4 flex-wrap justify-between gap-3">
+                    <div className="flex items-start gap-2.5">
+                      <PhIcon name="download" className="w-4 h-4 text-[#f28b74] mt-0.5" />
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-sm font-medium text-white">Welcome to Savewave</span>
+                        <span className="text-xs text-zinc-400">Paste any supported link below. Customize your folder, default format, and speed anytime in Settings.</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => navigateToTab('privacy')}
+                        className="sw-chip-btn"
+                      >
+                        Preferences
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateDesktopSetting({ onboardingCompleted: true })}
+                        className="sw-chip-btn is-active"
+                      >
+                        Got it
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Web or error notice only when needed */}
                 {engineStatus.platform === 'web' && engineStatus.state === 'ready' && (
@@ -1241,7 +1289,7 @@ const SavewaveApp = () => {
                         : item.state === 'active'
                           ? { icon: 'download', label: isIndeterminate ? 'Starting…' : 'Downloading', cls: 'is-active' }
                           : item.state === 'verifying'
-                            ? { icon: 'sparkle', label: 'Finishing…', cls: 'is-active' }
+                            ? { icon: 'checkCircle', label: 'Finishing…', cls: 'is-active' }
                             : item.state === 'paused'
                               ? { icon: 'pause', label: 'Paused', cls: 'is-paused' }
                               : item.state === 'error'
@@ -1398,9 +1446,136 @@ const SavewaveApp = () => {
                 </div>
                 <div className="privacy-card">
                   <div className="flex items-center gap-2 mb-1.5 text-[#f28b74]"><PhIcon name="shield" className="w-4 h-4" /><h3 className="!m-0">Verified updates</h3></div>
-                  <p>Ed25519-signed checksums on every release.</p>
+                  <p>Signed releases install safely in place.</p>
                 </div>
               </div>
+
+              {isDesktop && (
+                <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.02] p-4 sm:p-5 flex flex-col gap-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+                        <PhIcon name="settings" className="w-4 h-4 text-[#f28b74]" />
+                        <span>Save preferences</span>
+                      </h3>
+                      <p className="text-xs text-zinc-400 mt-0.5">Simple defaults for every download.</p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="flex flex-col gap-1.5 md:col-span-2">
+                      <label className="text-xs font-medium text-zinc-300" htmlFor="sw-download-dir">Download folder</label>
+                      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                        <input
+                          id="sw-download-dir"
+                          type="text"
+                          value={downloadDirInput}
+                          onChange={(e) => setDownloadDirInput(e.target.value)}
+                          placeholder="Default system Downloads folder"
+                          className="flex-1 min-w-[200px] h-9 px-3 rounded-lg bg-black/30 border border-white/10 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-[#e03d27]/60"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => updateDesktopSetting({ downloadDir: downloadDirInput.trim() || null })}
+                          className="sw-chip-btn is-active h-9 px-3"
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setDownloadDirInput(''); updateDesktopSetting({ downloadDir: null }); }}
+                          className="sw-chip-btn h-9 px-3"
+                          disabled={!desktopSettings.downloadDir && !downloadDirInput}
+                        >
+                          Default
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => engineRef.current?.openDownloadsFolder?.().catch(() => {})}
+                          className="sw-chip-btn h-9 px-3"
+                        >
+                          <PhIcon name="folder" className="w-3.5 h-3.5" />
+                          <span>Open</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-xs font-medium text-zinc-300">Default format</span>
+                      <div className="flex items-center gap-2">
+                        {['video', 'audio'].map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => { setMode(m); updateDesktopSetting({ defaultMode: m }); }}
+                            className={`sw-chip-btn flex-1 justify-center h-9 ${desktopSettings.defaultMode === m ? 'is-active' : ''}`}
+                          >
+                            <PhIcon name={m === 'audio' ? 'audio' : 'video'} className="w-3.5 h-3.5" />
+                            <span>{m === 'audio' ? 'Audio' : 'Video'}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-xs font-medium text-zinc-300">Parallel fragments</span>
+                      <div className="flex items-center gap-2">
+                        {[2, 4, 8, 16].map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => updateDesktopSetting({ concurrentFragments: n })}
+                            className={`sw-chip-btn flex-1 justify-center h-9 ${(desktopSettings.concurrentFragments || 4) === n ? 'is-active' : ''}`}
+                          >
+                            {n}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-xs font-medium text-zinc-300">History limit</span>
+                      <div className="flex items-center gap-2">
+                        {[50, 100, 250].map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => updateDesktopSetting({ maxHistoryItems: n })}
+                            className={`sw-chip-btn flex-1 justify-center h-9 ${(desktopSettings.maxHistoryItems || 100) === n ? 'is-active' : ''}`}
+                          >
+                            {n}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-xs font-medium text-zinc-300">Torrent engine (aria2)</span>
+                      <div className="flex items-center justify-between gap-2 h-9 px-3 rounded-lg bg-black/25 border border-white/10 text-xs">
+                        <span className={engineStatus.aria2Available ? 'text-emerald-300' : 'text-zinc-400'}>
+                          {engineStatus.aria2Available
+                            ? `Ready${engineStatus.aria2Version ? ` · v${engineStatus.aria2Version}` : ''}`
+                            : 'Optional · not installed'}
+                        </span>
+                        {!engineStatus.aria2Available && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText('winget install aria2.aria2').then(() => {
+                                setAria2Copied(true);
+                                setTimeout(() => setAria2Copied(false), 2000);
+                              }).catch(() => {});
+                            }}
+                            className="text-[#f28b74] hover:text-white font-medium cursor-pointer"
+                          >
+                            {aria2Copied ? 'Copied!' : 'Copy winget cmd'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="app-maintenance mt-6 flex flex-col gap-4">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -1408,14 +1583,14 @@ const SavewaveApp = () => {
                     <h3 className="flex items-center gap-2"><PhIcon name="refresh" className="w-4 h-4 text-[#f28b74]" /><span>Updates</span></h3>
                     <p>
                       Savewave v{appVersion}
-                      {engineStatus.engineVersion ? ` · yt-dlp ${engineStatus.engineVersion}` : ''}
-                      {isDesktop && engineStatus.aria2Version ? ` · aria2 ${engineStatus.aria2Version}` : ''}
+                      {engineStatus.engineVersion ? ` · Engine ${engineStatus.engineVersion}` : ''}
                       {installingUpdate && updateProgress ? ` · ${updateProgress.stage.toUpperCase()} ${updateProgress.percent}%` : ''}
                       {!installingUpdate && updateError ? ` · ${updateError}` : ''}
+                      {!installingUpdate && !updateError && updateStatusText ? ` · ${updateStatusText}` : ''}
                     </p>
                     {isDesktop && (
                       <small className="text-xs text-zinc-500 block mt-1">
-                        yt-dlp updates automatically · aria2 is pinned with each release
+                        Checks quietly in the background — only notifies when an update is ready
                       </small>
                     )}
                   </div>
@@ -1426,16 +1601,16 @@ const SavewaveApp = () => {
                     updateCheckInFlightRef.current = true;
                     setUpdatingYtDlp(true);
                     setUpdateError(null);
+                    setUpdateStatusText('');
                     try {
                       const engine = engineRef.current;
                       if (engine.getPlatform() === 'desktop' && engine.checkForUpdate) {
                         const appCheck = engine.checkForUpdate();
                         const engineCheck = engineStatus.state === 'ready'
-                          ? engine.updateYtDlp() : Promise.reject(new Error('Engine unavailable'));
-                        const [appResult, engineResult] = await Promise.allSettled([appCheck, engineCheck]);
+                          ? engine.updateYtDlp() : Promise.resolve('skipped');
+                        const [appResult] = await Promise.allSettled([appCheck, engineCheck]);
                         await checkEngine(true);
                         const info = appResult.status === 'fulfilled' ? appResult.value : null;
-                        const engineSummary = engineResult.status === 'fulfilled' ? 'yt-dlp checked.' : 'yt-dlp check failed.';
                         if (info) setUpdateInfo(info);
                         if (info?.updateAvailable && info.downloadUrl && desktopSettings.autoUpdate) {
                           setInstallingUpdate(true);
@@ -1446,7 +1621,7 @@ const SavewaveApp = () => {
                           setModalConfig({
                             isOpen: true,
                             title: `SAVEWAVE ${info.latestVersion}`,
-                            message: `${info.notes || 'Update ready.'} ${engineSummary}`,
+                            message: info.notes || 'A new version of Savewave is ready.',
                             primaryAction: {
                               label: 'INSTALL',
                               onClick: () => {
@@ -1456,37 +1631,34 @@ const SavewaveApp = () => {
                             },
                             secondaryAction: { label: 'NOTES', onClick: () => window.SavewaveCore.openExternal(info.releaseUrl) }
                           });
+                        } else if (info) {
+                          setUpdateStatusText('Up to date');
                         } else {
-                          const appSummary = info ? `Savewave v${appVersion} is up to date.` : 'Update check failed.';
-                          showAlert(`${appSummary} ${engineSummary}`, 'UPDATES');
+                          setUpdateError('Could not check right now');
                         }
                         return;
                       }
                       const appCheck = engine.getReleaseInfo();
-                      const engineCheck = engineStatus.platform === 'desktop' && engineStatus.state === 'ready'
-                        ? engine.updateYtDlp() : Promise.reject(new Error('Engine unavailable'));
-                      const [appResult, engineResult] = await Promise.allSettled([appCheck, engineCheck]);
-                      if (engineStatus.platform === 'desktop') await checkEngine(true);
+                      const [appResult] = await Promise.allSettled([appCheck]);
                       const release = appResult.status === 'fulfilled' ? appResult.value : null;
-                      const engineSummary = engineResult.status === 'fulfilled' ? 'yt-dlp checked.' : 'yt-dlp check failed.';
                       if (release?.updateAvailable) {
                         setModalConfig({
                           isOpen: true,
                           title: `SAVEWAVE ${release.version}`,
-                          message: `${release.summary} ${engineSummary}`,
+                          message: release.summary || 'A new version of Savewave is ready.',
                           primaryAction: { label: 'DOWNLOAD', onClick: () => window.SavewaveCore.openExternal(release.downloadUrl) },
                           secondaryAction: null
                         });
+                      } else if (release) {
+                        setUpdateStatusText('Up to date');
                       } else {
-                        const appSummary = release ? `Savewave v${appVersion} is up to date.` : 'Update check failed.';
-                        showAlert(`${appSummary} ${engineSummary}`, 'UPDATES');
+                        setUpdateError('Could not check right now');
                       }
                     } catch (err) {
                       setInstallingUpdate(false);
                       setUpdateProgress(null);
-                      const msg = err?.message || 'Could not check for updates.';
+                      const msg = err?.message || 'Could not check right now';
                       setUpdateError(msg);
-                      showAlert(msg, 'UPDATES');
                     } finally { updateCheckInFlightRef.current = false; setUpdatingYtDlp(false); }
                   }}>
                     <PhIcon name={installingUpdate ? 'download' : 'refresh'} className={`w-4 h-4 ${updatingYtDlp ? 'animate-spin' : ''}`} />
