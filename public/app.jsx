@@ -1667,16 +1667,21 @@ const SavewaveApp = () => {
                 </div>
 
                 {isDesktop && (
-                  <div className="flex flex-col sm:flex-row gap-4 pt-3 border-t border-white/10 text-xs text-zinc-300">
-                    <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(desktopSettings.autoUpdate)}
-                        onChange={(e) => updateDesktopSetting({ autoUpdate: e.target.checked })}
-                        className="accent-[#e03d27] w-4 h-4 cursor-pointer"
-                      />
-                      <span>Automatic silent updates</span>
-                    </label>
+                  <div className="flex items-center justify-between gap-4 pt-3 border-t border-white/10 text-xs text-zinc-300">
+                    <div>
+                      <span className="font-medium text-zinc-100 block">Automatic silent updates</span>
+                      <span className="text-[11px] text-zinc-500">Downloads and installs verified releases quietly</span>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={Boolean(desktopSettings.autoUpdate)}
+                      aria-label="Automatic silent updates"
+                      onClick={() => updateDesktopSetting({ autoUpdate: !desktopSettings.autoUpdate })}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${desktopSettings.autoUpdate ? 'bg-[#e03d27] border-[#e03d27]' : 'bg-white/10 border-white/15'}`}
+                    >
+                      <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${desktopSettings.autoUpdate ? 'translate-x-6' : 'translate-x-1'}`} />
+                    </button>
                   </div>
                 )}
 
